@@ -3,3 +3,4 @@ dist
 *.tsbuildinfo
 .DS_Store
 .env*
+s[0-9]-*.png
