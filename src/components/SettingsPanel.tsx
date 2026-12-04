@@ -196,8 +196,9 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
       <div className="card">
         <h2>Your data</h2>
         <p className="muted small">
-          {data.meetings.length} meetings and {data.actions.length} action items are stored in this browser only. Back
-          them up to move between devices.
+          {data.meetings.length} meetings and {data.actions.length} action items are stored in this browser only. They are
+          lost if you clear your browser data or use a private window, so download a backup now and then. A backup also
+          moves your data to another browser or computer.
         </p>
         <div className="row wrap">
           <button className="btn" onClick={() => exportBackup(data)}>

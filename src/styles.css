@@ -302,3 +302,15 @@ input[type="checkbox"].check { width: 18px; height: 18px; margin: 2px 1px 0; acc
 .health-none select { color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 700px) { .brand-context { display: none; } }
+
+/* ---------- Help ---------- */
+.help .block p.muted { margin-bottom: 10px; }
+.steps, .bullets { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.55; }
+.help-table { width: 100%; border-collapse: collapse; }
+.help-table th, .help-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.help-table th { font-weight: 500; width: 40%; }
+.help-table td.ok { color: var(--accent); }
+.help-table td.warn { color: var(--warn); }
+.help-table td .muted, .help-table td strong { color: var(--text); }
+.help-table td .muted { color: var(--muted); }
+.footer .link { font-size: inherit; font-weight: 500; }

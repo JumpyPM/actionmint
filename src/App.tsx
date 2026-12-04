@@ -6,8 +6,9 @@ import { ActionsPanel } from "./components/ActionsPanel";
 import { MeetingsPanel } from "./components/MeetingsPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { ProgramBanner } from "./components/ProgramBanner";
+import { HelpPanel } from "./components/HelpPanel";
 
-type Tab = "capture" | "actions" | "meetings" | "settings";
+type Tab = "capture" | "actions" | "meetings" | "settings" | "help";
 
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
@@ -70,6 +71,7 @@ export default function App() {
     { id: "actions", label: "Actions", badge: openCount ? String(openCount) : undefined },
     { id: "meetings", label: "Meetings" },
     { id: "settings", label: "Settings" },
+    { id: "help", label: "Help" },
   ];
 
   return (
@@ -153,10 +155,14 @@ export default function App() {
           />
         )}
         {tab === "settings" && <SettingsPanel settings={settings} setSettings={setSettings} data={data} setData={setData} />}
+        {tab === "help" && <HelpPanel goSettings={() => setTab("settings")} />}
       </main>
 
       <footer className="footer">
-        Your data stays in this browser. Notes are sent only to Claude (and Microsoft, if you connect Outlook).
+        Your data is saved only in this browser.{" "}
+        <button className="link" onClick={() => setTab("help")}>
+          How to keep it safe
+        </button>
       </footer>
     </div>
   );

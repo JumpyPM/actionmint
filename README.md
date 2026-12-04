@@ -38,6 +38,23 @@ The program details you enter are also given to Claude as background, so extract
 3. Go to **New meeting → Use sample notes → Extract actions**, review the results, and save.
 4. To use Outlook, go to **New meeting → From Outlook → Sign in to Outlook**. On the hosted app this works with any Microsoft work or personal account, with no setup.
 
+## Where your data is saved
+
+Everything is saved in your browser on your computer, not on a server. The in-app **Help** page (top bar) has the same guide.
+
+| What | After closing and reopening the site |
+|---|---|
+| Meetings and actions | Kept |
+| Program details and settings | Kept |
+| Outlook connection | Usually kept (Microsoft occasionally asks you to sign in again) |
+| Claude API key | Only if **Remember on this device** is ticked in Settings |
+
+**Your data is lost** if you clear your browser's cookies or site data, use a private/Incognito window, or open the site in a different browser, profile or computer.
+
+**To keep it safe:**
+- Download a backup now and then: **Settings → Your data → Download backup**.
+- Restore it on any browser or computer with **Restore backup**.
+
 ## Quick start (local)
 
 Requires Node.js 20 or later.
