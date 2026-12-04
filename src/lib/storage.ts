@@ -1,0 +1,55 @@
+import { AppData, DEFAULT_SETTINGS, Settings } from "./types";
+
+const DATA_KEY = "actionmint:data:v1";
+const SETTINGS_KEY = "actionmint:settings:v1";
+const SESSION_KEY = "actionmint:apikey"; // key kept only for this tab unless "remember" is on
+
+export function loadData(): AppData {
+  try {
+    const raw = localStorage.getItem(DATA_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AppData>;
+      return { meetings: parsed.meetings ?? [], actions: parsed.actions ?? [] };
+    }
+  } catch {
+    /* corrupted storage: start fresh */
+  }
+  return { meetings: [], actions: [] };
+}
+
+export function saveData(data: AppData): void {
+  localStorage.setItem(DATA_KEY, JSON.stringify(data));
+}
+
+export function loadSettings(): Settings {
+  let s: Settings = { ...DEFAULT_SETTINGS };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) s = { ...s, ...(JSON.parse(raw) as Partial<Settings>) };
+  } catch {
+    /* ignore */
+  }
+  if (!s.rememberKey) s.apiKey = sessionStorage.getItem(SESSION_KEY) ?? "";
+  return s;
+}
+
+export function saveSettings(s: Settings): void {
+  const { apiKey, ...rest } = s;
+  if (s.rememberKey) {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...rest, apiKey }));
+    sessionStorage.removeItem(SESSION_KEY);
+  } else {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...rest, apiKey: "" }));
+    if (apiKey) sessionStorage.setItem(SESSION_KEY, apiKey);
+    else sessionStorage.removeItem(SESSION_KEY);
+  }
+}
+
+export function uid(): string {
+  return crypto.randomUUID();
+}
+
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

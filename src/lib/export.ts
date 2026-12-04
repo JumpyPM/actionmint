@@ -1,0 +1,69 @@
+import { ActionItem, AppData, Meeting } from "./types";
+
+function download(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const csvCell = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
+
+export function exportActionsCsv(actions: ActionItem[], meetings: Meeting[]) {
+  const byId = new Map(meetings.map((m) => [m.id, m]));
+  const header = ["Task", "Owner", "Due date", "Priority", "Status", "Meeting", "Meeting date", "Notes"];
+  const rows = actions.map((a) => {
+    const m = byId.get(a.meetingId);
+    return [a.task, a.owner, a.dueDate, a.priority, a.status, m?.title, m?.date, a.notes].map(csvCell).join(",");
+  });
+  download("actions.csv", [header.join(","), ...rows].join("\n"), "text/csv");
+}
+
+export function meetingMarkdown(m: Meeting, actions: ActionItem[]): string {
+  const lines: string[] = [`# ${m.title}`, ""];
+  if (m.date) lines.push(`**Date:** ${m.date}  `);
+  if (m.attendees.length) lines.push(`**Attendees:** ${m.attendees.join(", ")}`);
+  lines.push("", "## Summary", "", m.summary, "");
+  if (m.decisions.length) {
+    lines.push("## Decisions", "");
+    m.decisions.forEach((d) => lines.push(`- ${d.text}${d.owner ? ` (${d.owner})` : ""}`));
+    lines.push("");
+  }
+  if (actions.length) {
+    lines.push("## Action items", "", "| Task | Owner | Due | Status |", "|---|---|---|---|");
+    actions.forEach((a) => lines.push(`| ${a.task} | ${a.owner ?? "—"} | ${a.dueDate ?? "—"} | ${a.status} |`));
+    lines.push("");
+  }
+  if (m.risks.length) {
+    lines.push("## Risks, issues & dependencies", "");
+    m.risks.forEach((r) =>
+      lines.push(`- **${r.type} / ${r.severity}:** ${r.description}${r.mitigation ? ` — _Mitigation:_ ${r.mitigation}` : ""}`),
+    );
+    lines.push("");
+  }
+  if (m.openQuestions.length) {
+    lines.push("## Open questions", "");
+    m.openQuestions.forEach((q) => lines.push(`- ${q.question}${q.owner ? ` (${q.owner})` : ""}`));
+    lines.push("");
+  }
+  if (m.nextMeeting) lines.push(`**Next meeting:** ${m.nextMeeting}`);
+  return lines.join("\n");
+}
+
+export function exportMeetingMarkdown(m: Meeting, actions: ActionItem[]) {
+  const slug = m.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50);
+  download(`${m.date ?? "meeting"}-${slug}.md`, meetingMarkdown(m, actions), "text/markdown");
+}
+
+export function exportBackup(data: AppData) {
+  download(`actionmint-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), "application/json");
+}
+
+export async function readBackup(file: File): Promise<AppData> {
+  const parsed = JSON.parse(await file.text()) as Partial<AppData>;
+  if (!Array.isArray(parsed.meetings) || !Array.isArray(parsed.actions)) throw new Error("Not an ActionMint backup file.");
+  return { meetings: parsed.meetings, actions: parsed.actions };
+}

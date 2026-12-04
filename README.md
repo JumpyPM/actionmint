@@ -1,0 +1,90 @@
+# ActionMint
+
+**Turn meetings into decisions, action items and follow-through, using Claude.**
+
+ActionMint is a free, open-source web app for program and operations managers. Paste meeting notes or a transcript, or pull a meeting or email thread straight from Outlook. Claude extracts:
+
+- **Action items** with owner, due date (relative dates like "next Wednesday" are resolved), priority, and the exact quote that supports each one
+- **Decisions**, with context
+- **Risks, issues and dependencies** (a lightweight RAID log), with severity and mitigation
+- **Open questions** and the next meeting
+- **Status updates to actions you already track.** If someone says "the SSO request is done", ActionMint suggests closing that item.
+
+You review and edit everything before it's saved. Then you track actions across all your meetings, export minutes, and have Claude draft the follow-up email, which you can save straight to your Outlook Drafts.
+
+| Review before saving | Action tracker |
+|---|---|
+| ![Review screen](docs/review.png) | ![Tracker](docs/tracker.png) |
+
+## How it works
+
+- **No backend.** It's a static site, so you can host it for free on GitHub Pages. Everything runs in your browser.
+- **Bring your own key.** Each user enters their own [Anthropic API key](https://platform.claude.com/settings/keys). The key is kept for the browser tab only, unless you tick "remember". It is sent only to `api.anthropic.com`.
+- **Your data stays local.** Meetings and actions live in the browser's `localStorage`. Use *Settings → Download backup* to move them between devices.
+- **Reliable output.** Extraction uses Claude's structured outputs, so responses always match a strict schema. It defaults to `claude-opus-5-5` at medium effort, and you can change both in Settings. Server-side refusal fallback is enabled.
+
+## Quick start (local)
+
+Requires Node.js 20 or later.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open the URL it prints, add your API key in **Settings**, then click **Capture → Try sample notes → Extract actions**.
+
+## Publish on GitHub Pages
+
+1. Create a new GitHub repository and push this code to its `main` branch.
+2. In the repository, go to **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+3. The included workflow (`.github/workflows/deploy.yml`) builds and deploys on every push to `main`. Your app will be at `https://<your-user>.github.io/<repo-name>/`.
+
+## Connect Outlook / Microsoft 365 (optional)
+
+Outlook access uses Microsoft Graph with sign-in in the browser (MSAL). Each deployment needs its own free app registration:
+
+1. Go to the [Microsoft Entra admin center](https://entra.microsoft.com) → **App registrations** → **New registration**.
+2. **Name:** ActionMint. **Supported account types:** pick "Accounts in any organizational directory and personal Microsoft accounts", or only your organization's.
+3. **Redirect URI:** platform **Single-page application (SPA)**, value = the URL shown in ActionMint's *Settings → Outlook → Redirect URI*. Examples: `http://localhost:5173/` for dev, or `https://<your-user>.github.io/<repo-name>/` once deployed. You can add both.
+4. Click **Register**, copy the **Application (client) ID**, and paste it into ActionMint's Settings.
+5. Under **API permissions**, the app requests these *delegated* permissions at sign-in: `User.Read`, `Calendars.Read`, `Mail.Read`, `Mail.ReadWrite` (used only to create drafts; nothing is ever sent). Some organizations require an admin to approve them.
+
+If your organization only allows single-tenant apps, set *Authority* in Settings to `https://login.microsoftonline.com/<your-tenant-id>`.
+
+What it reads:
+
+- **Recent meetings:** calendar events from the last 14 days, with subject, attendees and the event body (agenda, invite text, or notes pasted into the event).
+- **Email threads:** a search of your mailbox. Useful for status emails or notes someone circulated.
+
+> Teams meeting transcripts are not read automatically, because that needs extra admin-granted permissions. Download the transcript (`.vtt` or `.docx` → copy text) and upload or paste it. ActionMint strips VTT timestamps for you.
+
+## Security notes
+
+- Calling the Anthropic API from a browser means the API key is in the browser. That's fine for a personal tool, but use a key with a **spending limit** and don't use ActionMint on shared computers with "remember key" turned on.
+- If you deploy ActionMint for a whole team, consider adding a small server-side proxy that holds a single key and authenticates users. The Claude calls are isolated in `src/lib/claude.ts` to make that swap easy.
+
+## Project structure
+
+```
+src/
+  lib/claude.ts        Claude prompts, schemas (Zod) and API calls
+  lib/outlook.ts       Microsoft sign-in and Graph calls (events, mail search, drafts)
+  lib/storage.ts       localStorage persistence
+  lib/export.ts        CSV, Markdown minutes, JSON backup
+  components/          Capture, Review, Actions, Meetings, Follow-up, Settings
+```
+
+## Ideas for next versions
+
+- Weekly status report generated from the week's meetings and action changes
+- Reminder emails to owners of overdue actions
+- Jira / Asana / Planner export
+- Shared team workspace (needs a backend)
+
+## License
+
+MIT

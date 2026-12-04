@@ -1,0 +1,191 @@
+// Outlook / Microsoft 365 integration through Microsoft Graph, signed in with MSAL in the browser.
+// Each deployment needs its own Entra ID (Azure AD) app registration of type "Single-page application";
+// see README.md. No data passes through any server other than Microsoft's and Anthropic's.
+import type { AccountInfo, PublicClientApplication } from "@azure/msal-browser";
+
+// MSAL is loaded on demand so people who never connect Outlook do not download it.
+const msal = () => import("@azure/msal-browser");
+import { Settings } from "./types";
+
+const SCOPES = ["User.Read", "Calendars.Read", "Mail.Read", "Mail.ReadWrite"];
+const GRAPH = "https://graph.microsoft.com/v1.0";
+
+let pca: PublicClientApplication | null = null;
+let pcaKey = "";
+
+export function redirectUri(): string {
+  return window.location.origin + window.location.pathname;
+}
+
+async function app(settings: Settings): Promise<PublicClientApplication> {
+  if (!settings.msClientId) throw new Error("Add your Microsoft app (client) ID in Settings to use Outlook.");
+  const key = `${settings.msClientId}|${settings.msAuthority}`;
+  if (!pca || pcaKey !== key) {
+    const { PublicClientApplication } = await msal();
+    pca = new PublicClientApplication({
+      auth: {
+        clientId: settings.msClientId,
+        authority: settings.msAuthority || "https://login.microsoftonline.com/common",
+        redirectUri: redirectUri(),
+      },
+      cache: { cacheLocation: "localStorage" },
+    });
+    await pca.initialize();
+    await pca.handleRedirectPromise().catch(() => null);
+    pcaKey = key;
+  }
+  return pca;
+}
+
+export async function currentAccount(settings: Settings): Promise<AccountInfo | null> {
+  if (!settings.msClientId) return null;
+  const a = await app(settings);
+  return a.getActiveAccount() ?? a.getAllAccounts()[0] ?? null;
+}
+
+export async function signIn(settings: Settings): Promise<AccountInfo> {
+  const a = await app(settings);
+  const res = await a.loginPopup({ scopes: SCOPES, prompt: "select_account" });
+  a.setActiveAccount(res.account);
+  return res.account;
+}
+
+export async function signOut(settings: Settings): Promise<void> {
+  const a = await app(settings);
+  const account = await currentAccount(settings);
+  if (account) await a.logoutPopup({ account });
+}
+
+async function token(settings: Settings): Promise<string> {
+  const a = await app(settings);
+  const account = await currentAccount(settings);
+  if (!account) throw new Error("Sign in to Outlook first.");
+  try {
+    return (await a.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
+  } catch (e) {
+    const { InteractionRequiredAuthError } = await msal();
+    if (e instanceof InteractionRequiredAuthError) {
+      return (await a.acquireTokenPopup({ scopes: SCOPES, account })).accessToken;
+    }
+    throw e;
+  }
+}
+
+async function graph<T>(settings: Settings, path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(GRAPH + path, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${await token(settings)}`,
+      "Content-Type": "application/json",
+      Prefer: 'outlook.body-content-type="text"',
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? msg;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(`Microsoft Graph ${res.status}: ${msg}`);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export interface OutlookEvent {
+  id: string;
+  subject: string;
+  start: string; // ISO
+  organizer: string;
+  attendees: string[];
+  body: string;
+  isOnline: boolean;
+}
+
+export interface OutlookEmail {
+  id: string;
+  subject: string;
+  from: string;
+  received: string;
+  body: string;
+}
+
+interface GraphEvent {
+  id: string;
+  subject: string | null;
+  start: { dateTime: string };
+  organizer?: { emailAddress?: { name?: string } };
+  attendees?: { emailAddress?: { name?: string; address?: string } }[];
+  body?: { content?: string };
+  isOnlineMeeting?: boolean;
+}
+
+export async function listRecentEvents(settings: Settings, daysBack = 14): Promise<OutlookEvent[]> {
+  const end = new Date();
+  end.setDate(end.getDate() + 1);
+  const start = new Date();
+  start.setDate(start.getDate() - daysBack);
+  const qs = new URLSearchParams({
+    startDateTime: start.toISOString(),
+    endDateTime: end.toISOString(),
+    $select: "id,subject,start,organizer,attendees,body,isOnlineMeeting",
+    $orderby: "start/dateTime desc",
+    $top: "100",
+  });
+  const data = await graph<{ value: GraphEvent[] }>(settings, `/me/calendarView?${qs}`, {
+    headers: { Prefer: 'outlook.body-content-type="text", outlook.timezone="UTC"' },
+  });
+  return data.value.map((e) => ({
+    id: e.id,
+    subject: e.subject ?? "(no subject)",
+    start: e.start.dateTime.endsWith("Z") ? e.start.dateTime : e.start.dateTime + "Z",
+    organizer: e.organizer?.emailAddress?.name ?? "",
+    attendees: (e.attendees ?? []).map((a) => a.emailAddress?.name || a.emailAddress?.address || "").filter(Boolean),
+    body: (e.body?.content ?? "").trim(),
+    isOnline: !!e.isOnlineMeeting,
+  }));
+}
+
+interface GraphMessage {
+  id: string;
+  subject: string | null;
+  from?: { emailAddress?: { name?: string; address?: string } };
+  receivedDateTime: string;
+  body?: { content?: string };
+}
+
+export async function searchEmails(settings: Settings, query: string): Promise<OutlookEmail[]> {
+  const qs = new URLSearchParams({
+    $select: "id,subject,from,receivedDateTime,body",
+    $top: "25",
+  });
+  if (query.trim()) qs.set("$search", `"${query.replace(/"/g, "")}"`);
+  else qs.set("$orderby", "receivedDateTime desc");
+  const data = await graph<{ value: GraphMessage[] }>(settings, `/me/messages?${qs}`);
+  return data.value.map((m) => ({
+    id: m.id,
+    subject: m.subject ?? "(no subject)",
+    from: m.from?.emailAddress?.name || m.from?.emailAddress?.address || "",
+    received: m.receivedDateTime,
+    body: (m.body?.content ?? "").trim(),
+  }));
+}
+
+/** Creates a draft in the signed-in user's Drafts folder. Nothing is sent. */
+export async function createDraft(
+  settings: Settings,
+  subject: string,
+  body: string,
+  to: string[],
+): Promise<string | null> {
+  const msg = await graph<{ webLink?: string }>(settings, "/me/messages", {
+    method: "POST",
+    body: JSON.stringify({
+      subject,
+      body: { contentType: "Text", content: body },
+      toRecipients: to.filter((t) => t.includes("@")).map((address) => ({ emailAddress: { address } })),
+    }),
+  });
+  return msg.webLink ?? null;
+}
