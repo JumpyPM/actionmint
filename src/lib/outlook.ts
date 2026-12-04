@@ -13,7 +13,13 @@ export function msClientId(settings: Settings): string {
   return settings.msClientId || BUILT_IN_MS_CLIENT_ID;
 }
 
-const SCOPES = ["User.Read", "Calendars.Read", "Mail.Read", "Mail.ReadWrite"];
+// Permissions are requested step by step, only when a feature needs them (incremental consent):
+// signing in asks only for the profile and calendar; mail is asked for the first time you search email,
+// and draft creation the first time you save a draft. ActionMint never sends email.
+const SIGN_IN_SCOPES = ["User.Read", "Calendars.Read"];
+const CALENDAR_SCOPES = ["Calendars.Read"];
+const MAIL_READ_SCOPES = ["Mail.Read"];
+const DRAFT_SCOPES = ["Mail.ReadWrite"];
 const GRAPH = "https://graph.microsoft.com/v1.0";
 
 let pca: PublicClientApplication | null = null;
@@ -51,7 +57,7 @@ export async function currentAccount(settings: Settings): Promise<AccountInfo | 
 
 export async function signIn(settings: Settings): Promise<AccountInfo> {
   const a = await app(settings);
-  const res = await a.loginPopup({ scopes: SCOPES, prompt: "select_account" });
+  const res = await a.loginPopup({ scopes: SIGN_IN_SCOPES, prompt: "select_account" });
   a.setActiveAccount(res.account);
   return res.account;
 }
@@ -64,26 +70,27 @@ export async function signOut(settings: Settings): Promise<void> {
   a.setActiveAccount(null);
 }
 
-async function token(settings: Settings): Promise<string> {
+async function token(settings: Settings, scopes: string[]): Promise<string> {
   const a = await app(settings);
   const account = await currentAccount(settings);
   if (!account) throw new Error("Sign in to Outlook first.");
   try {
-    return (await a.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
+    return (await a.acquireTokenSilent({ scopes, account })).accessToken;
   } catch (e) {
     const { InteractionRequiredAuthError } = await msal();
     if (e instanceof InteractionRequiredAuthError) {
-      return (await a.acquireTokenPopup({ scopes: SCOPES, account })).accessToken;
+      // First use of a feature that needs a new permission: Microsoft asks the person to approve it.
+      return (await a.acquireTokenPopup({ scopes, account })).accessToken;
     }
     throw e;
   }
 }
 
-async function graph<T>(settings: Settings, path: string, init?: RequestInit): Promise<T> {
+async function graph<T>(settings: Settings, scopes: string[], path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(GRAPH + path, {
     ...init,
     headers: {
-      Authorization: `Bearer ${await token(settings)}`,
+      Authorization: `Bearer ${await token(settings, scopes)}`,
       "Content-Type": "application/json",
       Prefer: 'outlook.body-content-type="text"',
       ...(init?.headers ?? {}),
@@ -141,7 +148,7 @@ export async function listRecentEvents(settings: Settings, daysBack = 14): Promi
     $orderby: "start/dateTime desc",
     $top: "100",
   });
-  const data = await graph<{ value: GraphEvent[] }>(settings, `/me/calendarView?${qs}`, {
+  const data = await graph<{ value: GraphEvent[] }>(settings, CALENDAR_SCOPES, `/me/calendarView?${qs}`, {
     headers: { Prefer: 'outlook.body-content-type="text", outlook.timezone="UTC"' },
   });
   return data.value.map((e) => ({
@@ -170,7 +177,7 @@ export async function searchEmails(settings: Settings, query: string): Promise<O
   });
   if (query.trim()) qs.set("$search", `"${query.replace(/"/g, "")}"`);
   else qs.set("$orderby", "receivedDateTime desc");
-  const data = await graph<{ value: GraphMessage[] }>(settings, `/me/messages?${qs}`);
+  const data = await graph<{ value: GraphMessage[] }>(settings, MAIL_READ_SCOPES, `/me/messages?${qs}`);
   return data.value.map((m) => ({
     id: m.id,
     subject: m.subject ?? "(no subject)",
@@ -187,7 +194,7 @@ export async function createDraft(
   body: string,
   to: string[],
 ): Promise<string | null> {
-  const msg = await graph<{ webLink?: string }>(settings, "/me/messages", {
+  const msg = await graph<{ webLink?: string }>(settings, DRAFT_SCOPES, "/me/messages", {
     method: "POST",
     body: JSON.stringify({
       subject,

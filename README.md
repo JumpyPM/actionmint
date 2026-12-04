@@ -69,7 +69,7 @@ Outlook access uses Microsoft Graph with sign-in in the browser (MSAL). The host
 2. **Name:** ActionMint. **Supported account types:** pick "Accounts in any organizational directory and personal Microsoft accounts", or only your organization's.
 3. **Redirect URI:** platform **Single-page application (SPA)**, value = the URL shown in ActionMint's *Settings → Outlook → Use your own Microsoft app instead → Redirect URI*. Examples: `http://localhost:5173/` for dev, or `https://<your-user>.github.io/<repo-name>/` once deployed. You can add both.
 4. Click **Register**, copy the **Application (client) ID**, and paste it into ActionMint's Settings.
-5. Under **API permissions**, the app requests these *delegated* permissions at sign-in: `User.Read`, `Calendars.Read`, `Mail.Read`, `Mail.ReadWrite` (used only to create drafts; nothing is ever sent). Some organizations require an admin to approve them.
+5. You don't need to add API permissions in advance. ActionMint requests *delegated* permissions only when a feature needs them: `User.Read` and `Calendars.Read` at sign-in, `Mail.Read` on the first email search, and `Mail.ReadWrite` the first time you save a draft (nothing is ever sent). Some organisations require an admin to approve them.
 
 If your organization only allows single-tenant apps, set *Authority* in Settings to `https://login.microsoftonline.com/<your-tenant-id>`.
 
@@ -80,10 +80,24 @@ What it reads:
 
 > Teams meeting transcripts are not read automatically, because that needs extra admin-granted permissions. Download the transcript (`.vtt` or `.docx` → copy text) and upload or paste it. ActionMint strips VTT timestamps for you.
 
-## Security notes
+## Privacy
 
-- Calling the Anthropic API from a browser means the API key is in the browser. That's fine for a personal tool, but use a key with a **spending limit** and don't use ActionMint on shared computers with "remember key" turned on.
-- If you deploy ActionMint for a whole team, consider adding a small server-side proxy that holds a single key and authenticates users. The Claude calls are isolated in `src/lib/claude.ts` to make that swap easy.
+- **No server, no data collection.** ActionMint has no server and collects no data. Your meetings, actions and settings are stored only in your browser (`localStorage`).
+- **What goes to Anthropic.** The notes you extract from, and any Outlook meeting or email you choose to use, are sent to the Anthropic API using your own API key. Your program details (company, team, program name and so on) are sent with them as context. [Anthropic's terms and privacy policy](https://www.anthropic.com/legal/privacy) apply to that data.
+- **What Outlook access is used for.** ActionMint asks Microsoft for permissions step by step, only when you use a feature:
+  - **Signing in:** read your profile and calendar (`User.Read`, `Calendars.Read`).
+  - **First email search:** read your mail (`Mail.Read`).
+  - **First "Save as Outlook draft":** create drafts (`Mail.ReadWrite`).
+
+  ActionMint never sends email. Only the single meeting or email you select is sent to Claude. Your Microsoft sign-in token stays in your browser.
+- **Work and client data.** Do not use ActionMint with confidential employer or client information unless your organisation's policies on AI tools and data handling allow it. Many organisations require an administrator to approve apps that read mail, and the approval request is visible to your IT team. Check with them first.
+- **Who publishes the sign-in.** On the hosted app, Microsoft sign-in goes through this deployment's app registration, so Microsoft shows it as the app you are granting access to. The app ID in `src/config.ts` is a public identifier, not a secret, and gives no one else access to your data. You can use your own registration instead (see "Connect Outlook").
+- **Removing access.** Delete your data with *Settings → Clear all data*. Revoke Outlook access at [myapps.microsoft.com](https://myapps.microsoft.com) for work accounts, or [account.live.com/consent/Manage](https://account.live.com/consent/Manage) for personal accounts. Delete your API key in the Claude Console.
+
+## Security
+
+- **API key in the browser.** Calling the Anthropic API from a browser (the SDK's `dangerouslyAllowBrowser` mode) means your API key is held in the browser. That's acceptable for a personal tool. Use a key with a **spending limit**, and don't turn on "Remember on this device" on shared computers.
+- **For a team, use a proxy.** If several people use it, add a small server-side proxy that holds one key and authenticates users, so no key is in anyone's browser. The Claude calls are isolated in `src/lib/claude.ts` to make that swap easy.
 
 ## Project structure
 

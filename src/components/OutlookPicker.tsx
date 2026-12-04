@@ -71,7 +71,11 @@ export function OutlookPicker({ settings, goSettings, onPick }: Props) {
   if (!account) {
     return (
       <div className="card center">
-        <p>Sign in with your Microsoft work or personal account to read recent meetings and emails.</p>
+        <p>Sign in with your Microsoft account to see your recent meetings.</p>
+        <p className="muted small">
+          This only asks to read your calendar. Email access is requested separately, if and when you search your mail.
+          Check your organisation's policy before connecting a work account.
+        </p>
         <button className="btn primary" disabled={busy} onClick={() => guard(async () => setAccount(await signIn(settings)))}>
           Sign in to Outlook
         </button>
@@ -135,6 +139,9 @@ export function OutlookPicker({ settings, goSettings, onPick }: Props) {
 
       {mode === "email" && (
         <>
+          <p className="muted small">
+            The first search asks Microsoft for permission to read your mail. Only the email you pick is sent to Claude.
+          </p>
           <form
             className="row"
             onSubmit={(ev) => {
