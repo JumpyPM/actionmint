@@ -59,6 +59,17 @@ export interface Settings {
   msAuthority: string;
   myName: string;
   theme: "system" | "light" | "dark";
+  // Program profile, shown in the app and given to Claude as context
+  companyName: string;
+  myRole: string;
+  teamName: string;
+  programName: string;
+  programGoal: string;
+  sponsor: string;
+  targetDate: string; // YYYY-MM-DD
+  health: "" | "on_track" | "at_risk" | "off_track";
+  nextMilestone: string;
+  nextMilestoneDate: string; // YYYY-MM-DD
 }
 
 export interface AppData {
@@ -76,4 +87,25 @@ export const DEFAULT_SETTINGS: Settings = {
   msAuthority: "https://login.microsoftonline.com/common",
   myName: "",
   theme: "system",
+  companyName: "",
+  myRole: "",
+  teamName: "",
+  programName: "",
+  programGoal: "",
+  sponsor: "",
+  targetDate: "",
+  health: "",
+  nextMilestone: "",
+  nextMilestoneDate: "",
 };
+
+export const HEALTH_LABEL: Record<Exclude<Settings["health"], "">, string> = {
+  on_track: "On track",
+  at_risk: "At risk",
+  off_track: "Off track",
+};
+
+/** True when the person has filled in any part of their program profile. */
+export function hasProgram(s: Settings): boolean {
+  return !!(s.programName || s.companyName || s.teamName);
+}

@@ -25,6 +25,74 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
       </header>
 
       <div className="card">
+        <h2>Your program</h2>
+        <p className="muted small">Shown at the top of Actions and given to Claude as background, so results fit your context.</p>
+        <div className="field-row">
+          <label className="field">
+            <span>Company</span>
+            <input value={settings.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Acme Ltd" />
+          </label>
+          <label className="field">
+            <span>Team</span>
+            <input value={settings.teamName} onChange={(e) => set("teamName", e.target.value)} placeholder="Operations PMO" />
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Your name</span>
+            <input value={settings.myName} onChange={(e) => set("myName", e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Your role</span>
+            <input value={settings.myRole} onChange={(e) => set("myRole", e.target.value)} placeholder="Program Manager" />
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Program or project name</span>
+            <input value={settings.programName} onChange={(e) => set("programName", e.target.value)} placeholder="Riverside office move" />
+          </label>
+          <label className="field">
+            <span>Sponsor</span>
+            <input value={settings.sponsor} onChange={(e) => set("sponsor", e.target.value)} placeholder="Name, title" />
+          </label>
+        </div>
+        <label className="field">
+          <span>Goal, in one sentence</span>
+          <input
+            value={settings.programGoal}
+            onChange={(e) => set("programGoal", e.target.value)}
+            placeholder="Move 120 staff to the Riverside office with no loss of service"
+          />
+        </label>
+        <div className="field-row">
+          <label className="field">
+            <span>Target date</span>
+            <input type="date" value={settings.targetDate} onChange={(e) => set("targetDate", e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Status</span>
+            <select value={settings.health} onChange={(e) => set("health", e.target.value as Settings["health"])}>
+              <option value="">Not set</option>
+              <option value="on_track">On track</option>
+              <option value="at_risk">At risk</option>
+              <option value="off_track">Off track</option>
+            </select>
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Next milestone</span>
+            <input value={settings.nextMilestone} onChange={(e) => set("nextMilestone", e.target.value)} placeholder="Move weekend" />
+          </label>
+          <label className="field">
+            <span>Milestone date</span>
+            <input type="date" value={settings.nextMilestoneDate} onChange={(e) => set("nextMilestoneDate", e.target.value)} />
+          </label>
+        </div>
+      </div>
+
+      <div className="card">
         <h2>Claude</h2>
         <p className="muted small">
           Create a key in the{" "}
@@ -90,13 +158,9 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
       </div>
 
       <div className="card">
-        <h2>You and your team</h2>
+        <h2>Team members</h2>
         <label className="field">
-          <span>Your name, for signing follow-up emails</span>
-          <input value={settings.myName} onChange={(e) => set("myName", e.target.value)} />
-        </label>
-        <label className="field">
-          <span>Team members, one per line, so Claude can match first names to the right person</span>
+          <span>One per line, so Claude can match first names and nicknames to the right person</span>
           <textarea rows={4} value={settings.team} onChange={(e) => set("team", e.target.value)} />
         </label>
       </div>

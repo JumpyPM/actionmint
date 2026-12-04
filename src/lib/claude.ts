@@ -114,6 +114,24 @@ async function runStructured<T extends z.ZodType>(
   }
 }
 
+// ---------- Program context ----------
+
+/** A short description of the person's program, so Claude understands names, jargon and what matters. */
+function programContext(settings: Settings): string {
+  const lines = [
+    settings.companyName && `Company: ${settings.companyName}`,
+    settings.teamName && `Team: ${settings.teamName}`,
+    settings.programName && `Program/project: ${settings.programName}`,
+    settings.programGoal && `Program goal: ${settings.programGoal}`,
+    settings.sponsor && `Sponsor: ${settings.sponsor}`,
+    settings.myName && `Program manager (the user): ${settings.myName}${settings.myRole ? `, ${settings.myRole}` : ""}`,
+    settings.targetDate && `Target date: ${settings.targetDate}`,
+    settings.nextMilestone &&
+      `Next milestone: ${settings.nextMilestone}${settings.nextMilestoneDate ? ` (${settings.nextMilestoneDate})` : ""}`,
+  ].filter(Boolean);
+  return lines.length ? `Program context:\n${lines.join("\n")}` : "";
+}
+
 // ---------- Tasks ----------
 
 const EXTRACT_SYSTEM = `You are a meticulous program and operations manager's assistant.
@@ -138,6 +156,8 @@ export async function extractMeeting(
 ): Promise<Extraction> {
   const parts: string[] = [];
   parts.push(`Today's date: ${new Date().toISOString().slice(0, 10)}`);
+  const ctx = programContext(settings);
+  if (ctx) parts.push(ctx);
   if (input.hintTitle) parts.push(`Meeting title (from calendar): ${input.hintTitle}`);
   if (input.hintDate) parts.push(`Meeting date (from calendar): ${input.hintDate}`);
   if (input.hintAttendees?.length) parts.push(`Invited attendees: ${input.hintAttendees.join(", ")}`);
@@ -174,6 +194,8 @@ Use plain text (no markdown symbols other than "-" bullets). Do not invent anyth
     open_questions: meeting.openQuestions,
     next_meeting: meeting.nextMeeting,
   };
-  const user = `Tone: ${tone}\nSender: ${settings.myName || "(not given)"}\n\nMeeting record (JSON):\n${JSON.stringify(record, null, 2)}`;
+  const sender = [settings.myName, settings.myRole, settings.teamName, settings.companyName].filter(Boolean).join(", ");
+  const ctx = programContext(settings);
+  const user = `Tone: ${tone}\nSender (sign off with name, and role/team on the next line if given): ${sender || "(not given)"}${ctx ? `\n\n${ctx}` : ""}\n\nMeeting record (JSON):\n${JSON.stringify(record, null, 2)}`;
   return runStructured(settings, FollowUpSchema, system, user);
 }

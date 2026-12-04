@@ -5,13 +5,16 @@ import { CapturePanel } from "./components/CapturePanel";
 import { ActionsPanel } from "./components/ActionsPanel";
 import { MeetingsPanel } from "./components/MeetingsPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { ProgramBanner } from "./components/ProgramBanner";
 
 type Tab = "capture" | "actions" | "meetings" | "settings";
 
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [tab, setTab] = useState<Tab>(() => (loadSettings().apiKey ? "capture" : "settings"));
+  const [tab, setTab] = useState<Tab>(() =>
+    !loadSettings().apiKey ? "settings" : loadData().actions.length ? "actions" : "capture",
+  );
   const [openMeetingId, setOpenMeetingId] = useState<string | null>(null);
 
   useEffect(() => saveData(data), [data]);
@@ -19,6 +22,9 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
   }, [settings.theme]);
+  useEffect(() => {
+    document.title = settings.programName ? `${settings.programName} · ActionMint` : "ActionMint";
+  }, [settings.programName]);
 
   const isDark =
     settings.theme === "dark" ||
@@ -72,6 +78,11 @@ export default function App() {
         <div className="brand">
           <img src="./favicon.svg" alt="" width={24} height={24} />
           <strong>ActionMint</strong>
+          {(settings.companyName || settings.programName) && (
+            <span className="brand-context">
+              {[settings.companyName, settings.programName].filter(Boolean).join(" · ")}
+            </span>
+          )}
         </div>
         <div className="nav-right">
         <nav className="tabs" role="tablist">
@@ -107,6 +118,16 @@ export default function App() {
             onSave={addMeeting}
             goSettings={() => setTab("settings")}
           />
+        )}
+        {tab === "actions" && (
+          <div className="page">
+            <ProgramBanner
+              settings={settings}
+              actions={data.actions}
+              setSettings={setSettings}
+              goSettings={() => setTab("settings")}
+            />
+          </div>
         )}
         {tab === "actions" && (
           <ActionsPanel

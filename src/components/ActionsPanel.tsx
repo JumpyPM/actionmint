@@ -87,10 +87,6 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
       <header className="page-head">
         <div>
           <h1>Actions</h1>
-          <p className="lede">
-            {counts.open} open
-            {counts.overdue > 0 && <span className="text-warn"> · {counts.overdue} overdue</span>}
-          </p>
         </div>
         <button className="btn quiet" disabled={!rows.length} onClick={() => exportActionsCsv(rows, meetings)}>
           Export CSV

@@ -282,3 +282,23 @@ input[type="checkbox"].check { width: 18px; height: 18px; margin: 2px 1px 0; acc
 .theme-btn { border: 1px solid var(--line); background: none; cursor: pointer; color: var(--text); width: 34px; height: 34px; margin-left: 6px; border-radius: 8px; font-size: 1.1rem; line-height: 1; }
 .theme-btn:hover { background: var(--hover); color: var(--text); }
 .nav-right { display: flex; align-items: center; gap: 4px; }
+
+/* ---------- Program banner ---------- */
+.brand-context { color: var(--muted); font-size: 0.92rem; padding-left: 12px; margin-left: 2px; border-left: 1px solid var(--line); }
+.program { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 16px; margin-bottom: 36px; }
+.program-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.program-name { font-size: 1.3rem; font-weight: 650; margin: 0; }
+.program-goal { color: var(--muted); margin-top: 4px; max-width: 60ch; }
+.program-facts { display: flex; flex-wrap: wrap; gap: 14px 36px; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.program-facts dt { font-size: 0.78rem; color: var(--muted); font-weight: 500; margin-bottom: 2px; }
+.program-facts dd { margin: 0; font-weight: 500; }
+.program-edit { margin-top: 14px; display: inline-block; }
+.program-empty { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px dashed var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 32px; color: var(--muted); font-size: 0.92rem; }
+.text-danger { color: var(--danger); }
+.health select { border-radius: 999px; padding: 5px 30px 5px 14px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+.health-on_track select { background-color: var(--ok-soft); color: var(--accent); border-color: transparent; }
+.health-at_risk select { background-color: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.health-off_track select { background-color: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.health-none select { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 700px) { .brand-context { display: none; } }
