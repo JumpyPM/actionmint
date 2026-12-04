@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { extractMeeting, Extraction } from "../lib/claude";
-import { ActionItem, Meeting, Settings } from "../lib/types";
+import { ActionItem, RaiddEntry, Settings } from "../lib/types";
 import { OutlookPicker, PickedSource } from "./OutlookPicker";
-import { ReviewPanel } from "./ReviewPanel";
+import { ReviewPanel, SaveBundle } from "./ReviewPanel";
 import { SAMPLE_NOTES } from "../lib/sample";
 import { formatDate } from "../lib/dates";
 
@@ -11,11 +11,12 @@ type Source = "paste" | "outlook";
 interface Props {
   settings: Settings;
   openActions: ActionItem[];
-  onSave: (m: Meeting, a: ActionItem[], updates: { id: string; status: ActionItem["status"]; note: string }[]) => void;
+  raidd: RaiddEntry[];
+  onSave: (b: SaveBundle) => void;
   goSettings: () => void;
 }
 
-export function CapturePanel({ settings, openActions, onSave, goSettings }: Props) {
+export function CapturePanel({ settings, openActions, raidd, onSave, goSettings }: Props) {
   const [source, setSource] = useState<Source>("paste");
   const [notes, setNotes] = useState(() => sessionStorage.getItem("actionmint:draft") ?? "");
   const [picked, setPicked] = useState<PickedSource | null>(null);
@@ -45,6 +46,7 @@ export function CapturePanel({ settings, openActions, onSave, goSettings }: Prop
         settings,
         { notes, hintTitle: picked?.title, hintDate: picked?.date, hintAttendees: picked?.attendees },
         openActions,
+        raidd,
         setProgress,
       );
       setResult(r);
@@ -62,9 +64,10 @@ export function CapturePanel({ settings, openActions, onSave, goSettings }: Prop
         notes={notes}
         source={picked?.kind ?? "paste"}
         openActions={openActions}
+        raidd={raidd}
         onCancel={() => setResult(null)}
-        onSave={(m, a, u) => {
-          onSave(m, a, u);
+        onSave={(b) => {
+          onSave(b);
           setResult(null);
           setNotes("");
           setPicked(null);
@@ -166,8 +169,8 @@ export function CapturePanel({ settings, openActions, onSave, goSettings }: Prop
                 </button>{" "}
                 to extract actions.
               </span>
-            ) : openActions.length > 0 ? (
-              `Claude will also check these notes against your ${openActions.length} open action${openActions.length === 1 ? "" : "s"}.`
+            ) : openActions.length > 0 || raidd.some((e) => e.status === "open") ? (
+              "Claude will also check these notes against your open actions and RAIDD log."
             ) : (
               "You'll review everything before it's saved."
             )}

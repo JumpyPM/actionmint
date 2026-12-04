@@ -8,7 +8,7 @@ export function HelpPanel({ goSettings }: Props) {
       <header className="page-head">
         <div>
           <h1>Help</h1>
-          <p className="lede">Getting started, where your data is kept, and how to keep it safe.</p>
+          <p className="lede">Getting started, running meetings for clean notes, where your data is kept, and how to keep it safe.</p>
         </div>
       </header>
 
@@ -49,12 +49,34 @@ export function HelpPanel({ goSettings }: Props) {
       </section>
 
       <section className="block">
+        <h2>Run meetings so nothing gets lost</h2>
+        <p>
+          Claude picks up actions, risks and decisions from normal conversation, but it is most reliable when someone says
+          them out loud. Phrases like these are treated as instructions and marked <span className="tag tag-cue">Dictated</span>{" "}
+          on the review screen:
+        </p>
+        <ul className="cue-list">
+          <li>“Action for Maria: send the revised budget by Friday.”</li>
+          <li>“Add a risk to the RAID: the vendor may slip, owner Peter, review by 12 June.”</li>
+          <li>“Log a decision: we go with option B.”</li>
+          <li>“Record an assumption: building access cards are ready a week before the move.”</li>
+          <li>“Add a dependency on the network team for the firewall change.”</li>
+          <li>“Close the risk about the data migration, it's done.”</li>
+        </ul>
+        <p className="muted">
+          Name an owner and a date when you can. Record the meeting with Teams transcription on, then upload the transcript
+          under New meeting. Entries already in the RAIDD log are updated rather than duplicated, and each change is
+          kept in the entry's history.
+        </p>
+      </section>
+
+      <section className="block">
         <h2>What's kept when you close the site</h2>
         <p className="muted">Everything is saved in this browser on this computer, not on a server.</p>
         <table className="help-table">
           <tbody>
             <tr>
-              <th>Meetings and actions</th>
+              <th>Meetings, actions and RAIDD log</th>
               <td className="ok">Kept</td>
             </tr>
             <tr>

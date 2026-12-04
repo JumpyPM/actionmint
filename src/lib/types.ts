@@ -24,7 +24,7 @@ export interface Decision {
 
 export interface Risk {
   description: string;
-  type: "risk" | "issue" | "dependency";
+  type: "risk" | "assumption" | "issue" | "dependency";
   severity: Priority;
   owner: string | null;
   mitigation: string | null;
@@ -81,9 +81,40 @@ export interface TeamMember {
   role: string;
 }
 
+export type RaiddType = "risk" | "assumption" | "issue" | "dependency" | "decision";
+export type RaiddStatus = "open" | "closed";
+
+/** One entry in the combined RAIDD log (Risks, Assumptions, Issues, Dependencies, Decisions). */
+export interface RaiddEntry {
+  id: string;
+  type: RaiddType;
+  title: string;
+  owner: string | null;
+  dueDate: string | null; // YYYY-MM-DD
+  severity: Priority; // impact; not shown for decisions
+  status: RaiddStatus; // for decisions, "closed" means superseded
+  response: string; // mitigation, validation plan, resolution or rationale
+  meetingId: string | null; // meeting where it was first raised (null when added by hand)
+  sourceQuote: string;
+  fromCue: boolean; // dictated explicitly in the meeting ("add a risk…")
+  history: { date: string; meetingId: string | null; note: string }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const RAIDD_LABEL: Record<RaiddType, { one: string; many: string }> = {
+  risk: { one: "Risk", many: "Risks" },
+  assumption: { one: "Assumption", many: "Assumptions" },
+  issue: { one: "Issue", many: "Issues" },
+  dependency: { one: "Dependency", many: "Dependencies" },
+  decision: { one: "Decision", many: "Decisions" },
+};
+export const RAIDD_TYPES = Object.keys(RAIDD_LABEL) as RaiddType[];
+
 export interface AppData {
   meetings: Meeting[];
   actions: ActionItem[];
+  raidd: RaiddEntry[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {

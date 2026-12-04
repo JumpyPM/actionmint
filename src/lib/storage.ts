@@ -1,4 +1,4 @@
-import { AppData, DEFAULT_SETTINGS, Settings } from "./types";
+import { AppData, DEFAULT_SETTINGS, Meeting, RaiddEntry, Settings } from "./types";
 
 const DATA_KEY = "actionmint:data:v1";
 const SETTINGS_KEY = "actionmint:settings:v1";
@@ -9,12 +9,47 @@ export function loadData(): AppData {
     const raw = localStorage.getItem(DATA_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppData>;
-      return { meetings: parsed.meetings ?? [], actions: parsed.actions ?? [] };
+      return normalizeData(parsed);
     }
   } catch {
     /* corrupted storage: start fresh */
   }
-  return { meetings: [], actions: [] };
+  return { meetings: [], actions: [], raidd: [] };
+}
+
+/** Fills in missing parts of saved data. Older versions had no RAIDD log: build one from past meetings. */
+export function normalizeData(parsed: Partial<AppData>): AppData {
+  const meetings = parsed.meetings ?? [];
+  const raidd = parsed.raidd ?? [...meetings].reverse().flatMap(raiddFromMeeting);
+  return { meetings, actions: parsed.actions ?? [], raidd };
+}
+
+/** RAIDD entries for the risks and decisions stored on a meeting (used to migrate older data). */
+function raiddFromMeeting(m: Meeting): RaiddEntry[] {
+  const at = m.createdAt;
+  const base = { meetingId: m.id, sourceQuote: "", fromCue: false, history: [], createdAt: at, updatedAt: at, dueDate: null };
+  return [
+    ...m.risks.map((r) => ({
+      ...base,
+      id: uid(),
+      type: r.type,
+      title: r.description,
+      owner: r.owner,
+      severity: r.severity,
+      status: "open" as const,
+      response: r.mitigation ?? "",
+    })),
+    ...m.decisions.map((d) => ({
+      ...base,
+      id: uid(),
+      type: "decision" as const,
+      title: d.text,
+      owner: d.owner,
+      severity: "medium" as const,
+      status: "open" as const,
+      response: d.context,
+    })),
+  ];
 }
 
 export function saveData(data: AppData): void {

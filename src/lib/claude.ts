@@ -1,11 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
-import { ActionItem, Meeting, Settings } from "./types";
+import { ActionItem, Meeting, RaiddEntry, Settings } from "./types";
 
 // ---------- Schemas (structured outputs guarantee the JSON shape) ----------
 
 const PriorityEnum = z.enum(["high", "medium", "low"]);
+const FromCue = z
+  .boolean()
+  .describe('true only if someone explicitly dictated this entry in the meeting, e.g. "add a risk…", "action for Peter…", "log a decision…"');
 
 export const ExtractionSchema = z.object({
   title: z.string().describe("Short, specific meeting title"),
@@ -17,6 +20,8 @@ export const ExtractionSchema = z.object({
       text: z.string(),
       owner: z.string().nullable(),
       context: z.string().describe("One sentence on why / what it affects"),
+      source_quote: z.string().describe("Short verbatim excerpt from the notes"),
+      from_cue: FromCue,
     }),
   ),
   action_items: z.array(
@@ -27,15 +32,19 @@ export const ExtractionSchema = z.object({
       priority: PriorityEnum,
       source_quote: z.string().describe("Short verbatim excerpt from the notes that supports this item"),
       confidence: PriorityEnum.describe("How clearly the notes state this as a commitment"),
+      from_cue: FromCue,
     }),
   ),
   risks: z.array(
     z.object({
-      description: z.string(),
-      type: z.enum(["risk", "issue", "dependency"]),
-      severity: PriorityEnum,
+      description: z.string().describe("Stands on its own without the notes"),
+      type: z.enum(["risk", "assumption", "issue", "dependency"]),
+      severity: PriorityEnum.describe("Impact on the program"),
       owner: z.string().nullable(),
-      mitigation: z.string().nullable(),
+      due_date: z.string().nullable().describe("YYYY-MM-DD review or resolve-by date if stated"),
+      mitigation: z.string().nullable().describe("Mitigation, validation plan or resolution, if discussed"),
+      source_quote: z.string().describe("Short verbatim excerpt from the notes"),
+      from_cue: FromCue,
     }),
   ),
   open_questions: z.array(z.object({ question: z.string(), owner: z.string().nullable() })),
@@ -48,6 +57,20 @@ export const ExtractionSchema = z.object({
       }),
     )
     .describe("Only for existing open actions the notes clearly report progress on"),
+  raidd_updates: z
+    .array(
+      z.object({
+        id: z.string().describe("id of an existing RAIDD log entry"),
+        new_status: z.enum(["open", "closed"]).nullable().describe("closed = resolved, retired, validated or superseded"),
+        new_severity: PriorityEnum.nullable(),
+        new_owner: z.string().nullable(),
+        new_due_date: z.string().nullable(),
+        note: z.string().describe("One sentence: what changed"),
+        evidence: z.string().describe("Short verbatim excerpt from the notes"),
+        from_cue: FromCue,
+      }),
+    )
+    .describe("Changes to entries already in the RAIDD log. Use null for fields that did not change."),
   next_meeting: z.string().nullable(),
 });
 export type Extraction = z.infer<typeof ExtractionSchema>;
@@ -146,12 +169,24 @@ Rules:
 - Priority: high = blocks others, has a near deadline, or was flagged urgent; low = nice-to-have.
 - source_quote and evidence must be short verbatim excerpts copied from the notes.
 - For updates_to_existing, only reference ids from the provided list of open actions, and only when the notes clearly report progress.
+
+RAIDD log (Risks, Assumptions, Issues, Dependencies, Decisions):
+- risk = something that might happen and would hurt the program; issue = a problem happening now; assumption = something the plan relies on being true but not yet confirmed; dependency = something the program needs from another team, vendor or project; decision = a choice that was made (not merely discussed).
+- If an entry already in the RAIDD log is discussed again, do not create a duplicate: record the change in raidd_updates (e.g. a risk that has materialised is closed, with a new issue raised; a dependency delivered is closed; an assumption confirmed is closed).
+
+Spoken cues:
+- People may dictate entries during the meeting, e.g. "add a risk to the RAID: vendor may slip, owner Peter, review by 12 June", "action for Maria: send the budget by Friday", "log a decision: we go with option B", "record an assumption…", "close the risk about the data migration".
+- Treat these as authoritative instructions: create (or update) exactly that entry, using the stated type, owner, date and wording (tidied into a clear sentence), set from_cue true, and confidence "high" for actions.
+- Do not also create a second entry for the discussion around the same cue. The cue phrase itself is not a topic.
+- Set from_cue false for everything you inferred from discussion.
+
 - Return empty arrays rather than padding with weak items.`;
 
 export async function extractMeeting(
   settings: Settings,
   input: { notes: string; hintTitle?: string; hintDate?: string | null; hintAttendees?: string[] },
   openActions: ActionItem[],
+  raidd: RaiddEntry[],
   onProgress?: (chars: number) => void,
 ): Promise<Extraction> {
   const parts: string[] = [];
@@ -170,6 +205,13 @@ export async function extractMeeting(
       .map((a) => `- id=${a.id} | ${a.task} | owner: ${a.owner ?? "unassigned"} | status: ${a.status}`)
       .join("\n");
     parts.push(`Existing open action items (for updates_to_existing):\n${list}`);
+  }
+  const log = raidd.filter((e) => e.status === "open").slice(0, 200);
+  if (log.length) {
+    const list = log
+      .map((e) => `- id=${e.id} | ${e.type} | ${e.title} | owner: ${e.owner ?? "none"} | impact: ${e.severity}${e.dueDate ? ` | due: ${e.dueDate}` : ""}`)
+      .join("\n");
+    parts.push(`Existing open RAIDD log entries (for raidd_updates; do not duplicate these):\n${list}`);
   }
   parts.push(`<notes>\n${input.notes}\n</notes>`);
   return runStructured(settings, ExtractionSchema, EXTRACT_SYSTEM, parts.join("\n\n"), onProgress);
@@ -236,7 +278,7 @@ const CHECKIN_SYSTEM = `You help a program manager follow through on action item
 
 You get the open action items, with meeting context, the team directory and today's date. Do three things:
 
-1. at_risk: flag actions that are overdue, blocked, or likely to slip. Signals: due soon with status still "open"; vague tasks; no owner; an owner carrying many urgent items; links to risks raised in meetings; notes showing repeated delays. Give a concrete reason. Do not flag everything: only what deserves attention.
+1. at_risk: flag actions that are overdue, blocked, or likely to slip. Signals: due soon with status still "open"; vague tasks; no owner; an owner carrying many urgent items; links to open risks, issues or dependencies in the RAIDD log; notes showing repeated delays. Give a concrete reason. Do not flag everything: only what deserves attention.
 
 2. owner_emails: one short check-in email per owner whose actions need attention (overdue, due within 7 days, blocked, or flagged at risk). Skip owners with nothing that needs attention, and skip "Unassigned".
    - Address them by first name. Be warm, specific and brief; firmer if something is overdue.
@@ -253,6 +295,7 @@ export async function prepareCheckIns(
   settings: Settings,
   actions: ActionItem[],
   meetings: Meeting[],
+  raidd: RaiddEntry[],
   onProgress?: (chars: number) => void,
 ): Promise<CheckIns> {
   const open = actions.filter((a) => a.status !== "done");
@@ -276,7 +319,11 @@ export async function prepareCheckIns(
   const relevantMeetings = [...new Set(open.map((a) => a.meetingId))]
     .map((id) => meetingById.get(id))
     .filter((m): m is Meeting => !!m)
-    .map((m) => ({ title: m.title, date: m.date, risks: m.risks, open_questions: m.openQuestions }));
+    .map((m) => ({ title: m.title, date: m.date, open_questions: m.openQuestions }));
+  const openLog = raidd
+    .filter((e) => e.status === "open" && e.type !== "decision")
+    .slice(0, 150)
+    .map((e) => ({ type: e.type, title: e.title, owner: e.owner, impact: e.severity, due: e.dueDate, response: e.response || undefined }));
   const directory = settings.teamMembers
     .filter((m) => m.name.trim())
     .map((m) => `- ${m.name}${m.role ? ` (${m.role})` : ""}`);
@@ -287,6 +334,7 @@ export async function prepareCheckIns(
   parts.push(`Program manager signing the emails: ${[settings.myName, settings.myRole].filter(Boolean).join(", ") || "(name not given)"}`);
   if (directory.length) parts.push(`Team directory:\n${directory.join("\n")}`);
   parts.push(`Open action items (JSON):\n${JSON.stringify(records, null, 2)}`);
-  parts.push(`Risks and open questions from the related meetings (JSON):\n${JSON.stringify(relevantMeetings, null, 2)}`);
+  parts.push(`Open RAIDD log entries: risks, assumptions, issues, dependencies (JSON):\n${JSON.stringify(openLog, null, 2)}`);
+  parts.push(`Open questions from the related meetings (JSON):\n${JSON.stringify(relevantMeetings, null, 2)}`);
   return runStructured(settings, CheckInSchema, CHECKIN_SYSTEM, parts.join("\n\n"), onProgress);
 }

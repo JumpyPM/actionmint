@@ -3,13 +3,14 @@ import { CheckIns, prepareCheckIns } from "../lib/claude";
 import { daysFromToday, dueLabel } from "../lib/dates";
 import { createDraft, currentAccount, msClientId, sendEmail, signIn } from "../lib/outlook";
 import { uid } from "../lib/storage";
-import { ActionItem, findMember, Meeting, Settings } from "../lib/types";
+import { ActionItem, findMember, Meeting, RaiddEntry, Settings } from "../lib/types";
 
 interface Props {
   settings: Settings;
   setSettings: (s: Settings) => void;
   actions: ActionItem[];
   meetings: Meeting[];
+  raidd: RaiddEntry[];
   onUpdateAction: (id: string, patch: Partial<ActionItem>) => void;
   goSettings: () => void;
 }
@@ -28,7 +29,7 @@ interface Draft {
   error?: string;
 }
 
-export function CheckInsPanel({ settings, setSettings, actions, meetings, onUpdateAction, goSettings }: Props) {
+export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd, onUpdateAction, goSettings }: Props) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
@@ -56,7 +57,7 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, onUpda
     setBusy(true);
     setProgress(0);
     try {
-      const r = await prepareCheckIns(settings, actions, meetings, setProgress);
+      const r = await prepareCheckIns(settings, actions, meetings, raidd, setProgress);
       setResult(r);
       const valid = new Set(open.map((a) => a.id));
       setDrafts([

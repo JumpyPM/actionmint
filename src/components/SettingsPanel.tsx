@@ -281,7 +281,7 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
           </label>
           <button
             className="btn danger"
-            onClick={() => confirm("Delete all meetings and actions from this browser?") && setData({ meetings: [], actions: [] })}
+            onClick={() => confirm("Delete all meetings, actions and the RAIDD log from this browser?") && setData({ meetings: [], actions: [], raidd: [] })}
           >
             Clear all data
           </button>

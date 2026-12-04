@@ -86,12 +86,12 @@ button:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); ou
 .app { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  padding: 14px max(24px, calc((100% - 960px) / 2)); border-bottom: 1px solid var(--line); background: var(--surface);
+  padding: 14px max(24px, calc((100% - 1120px) / 2)); border-bottom: 1px solid var(--line); background: var(--surface);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; }
-.tabs { display: flex; gap: 4px; }
+.tabs { display: flex; gap: 2px; }
 .tab {
-  border: 0; background: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; color: var(--muted);
+  border: 0; background: none; padding: 7px 10px; border-radius: 8px; cursor: pointer; color: var(--muted);
   display: flex; gap: 7px; align-items: center; font-weight: 500;
 }
 .tab:hover { color: var(--text); background: var(--hover); }
@@ -195,6 +195,7 @@ main { flex: 1; padding: 40px 24px 24px; }
 .task-meta > span:not(.tag) + span:not(.tag)::before { content: "·"; margin: 0 7px; color: var(--faint); }
 .task-meta > .tag { margin-left: 10px; }
 .task-meta > .tag:first-child { margin-left: 0; }
+.task-meta > .tag + span:not(.tag) { margin-left: 10px; }
 .chevron { color: var(--faint); font-size: 0.8rem; padding-top: 3px; }
 .task.is-done .task-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .task.is-skipped .task-title, .task.is-skipped .task-meta { opacity: 0.5; }
@@ -284,7 +285,7 @@ input[type="checkbox"].check { width: 18px; height: 18px; margin: 2px 1px 0; acc
 .nav-right { display: flex; align-items: center; gap: 4px; }
 
 /* ---------- Program banner ---------- */
-.brand-context { color: var(--muted); font-size: 0.92rem; padding-left: 12px; margin-left: 2px; border-left: 1px solid var(--line); }
+.brand-context { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.92rem; padding-left: 12px; margin-left: 2px; border-left: 1px solid var(--line); }
 .program { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 16px; margin-bottom: 36px; }
 .program-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .program-name { font-size: 1.3rem; font-weight: 650; margin: 0; }
@@ -339,3 +340,13 @@ input[type="checkbox"].check { width: 18px; height: 18px; margin: 2px 1px 0; acc
   margin-top: 24px; padding: 14px 0; background: var(--bg); border-top: 1px solid var(--line);
 }
 .nudged { color: var(--faint); }
+
+/* ---------- RAIDD log ---------- */
+.tag-cue { background: var(--accent-soft); color: var(--accent); }
+.tag.raidd-decision { background: var(--ok-soft); }
+.raidd-dot { flex: none; margin: 7px 4px 0 6px; }
+.dot.sev-none { background: var(--accent); opacity: .5; }
+.history { font-size: 13px; }
+.history-title { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.history ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.cue-list { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; font-style: italic; }

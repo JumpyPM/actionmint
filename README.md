@@ -5,14 +5,15 @@
 ActionMint is a free, open-source web app for program and operations managers. Paste meeting notes or a transcript, or pull a meeting or email thread straight from Outlook. Claude extracts:
 
 - **Action items** with owner, due date (relative dates like "next Wednesday" are resolved), priority, and the exact quote that supports each one
-- **Decisions**, with context
-- **Risks, issues and dependencies** (a lightweight RAID log), with severity and mitigation
+- **RAIDD log entries**: risks, assumptions, issues, dependencies and decisions, with owner, impact, review date and response
 - **Open questions** and the next meeting
-- **Status updates to actions you already track.** If someone says "the SSO request is done", ActionMint suggests closing that item.
+- **Status updates to actions and log entries you already track.** If someone says "the SSO request is done" or "close the risk about the vendor", ActionMint suggests that change instead of adding a duplicate.
+- **Spoken cues.** Say it in the meeting ("add a risk to the RAID: the vendor may slip, owner Peter, review by 12 June", "log a decision: we go with option B", "action for Maria: budget by Friday") and Claude records exactly that, marked *Dictated*.
 
 You review and edit everything before it's saved. Then you:
 
 - **Track actions** across all your meetings, grouped by when they're due (Overdue, Next 7 days, Later), and tick them off as they're done
+- **Keep one RAIDD log** across all meetings: filter by type, owner and status, edit entries, add your own, see each entry's history, and export to CSV
 - **See your program at a glance**: a banner with your company, team, program goal, sponsor, status (on track / at risk / off track), countdowns to the target date and next milestone, and open, overdue and blocked counts
 - **Follow up**: download minutes, or have Claude draft the follow-up email and save it straight to your Outlook Drafts
 - **Check in with your team**: add names and emails under *Settings → Team*, then open **Check-ins**. Claude reviews every open action, flags what's at risk and why, and drafts one short, tailored check-in per owner (plus an "unblock" request to whoever can help with a blocked item). You edit them, then copy, open in your mail app, save as Outlook drafts, or send after confirming. Actions show when each owner was last checked in.
@@ -45,7 +46,7 @@ Everything is saved in your browser on your computer, not on a server. The in-ap
 
 | What | After closing and reopening the site |
 |---|---|
-| Meetings and actions | Kept |
+| Meetings, actions and RAIDD log | Kept |
 | Program details and settings | Kept |
 | Outlook connection | Usually kept (Microsoft occasionally asks you to sign in again) |
 | Claude API key | Only if **Remember on this device** is ticked in Settings |
@@ -100,7 +101,7 @@ What it reads:
 
 ## Privacy
 
-- **No server, no data collection.** ActionMint has no server and collects no data. Your meetings, actions and settings are stored only in your browser (`localStorage`).
+- **No server, no data collection.** ActionMint has no server and collects no data. Your meetings, actions, RAIDD log and settings are stored only in your browser (`localStorage`).
 - **What goes to Anthropic.** The notes you extract from, and any Outlook meeting or email you choose to use, are sent to the Anthropic API using your own API key. Your program details (company, team, program name and so on) are sent with them as context. [Anthropic's terms and privacy policy](https://www.anthropic.com/legal/privacy) apply to that data.
 - **What Outlook access is used for.** ActionMint asks Microsoft for permissions step by step, only when you use a feature:
   - **Signing in:** read your profile and calendar (`User.Read`, `Calendars.Read`).
@@ -128,14 +129,14 @@ src/
   lib/storage.ts       localStorage persistence
   lib/dates.ts         Friendly dates and countdowns
   lib/export.ts        CSV, Markdown minutes, JSON backup
-  components/          New meeting, Review, Actions, Check-ins, Program banner, Meetings, Follow-up, Settings
+  components/          New meeting, Review, Actions, RAIDD log, Check-ins, Program banner, Meetings, Follow-up, Settings
 ```
 
 ## Ideas for next versions
 
-- Weekly status report generated from the week's meetings and action changes
 - Several programs with a switcher, and a full milestones list
-- A combined RAID log across all meetings
+- Weekly status report with your own RAG rules
+- Clarifying questions from Claude before saving
 - Read replies to check-ins and let Claude propose status updates
 - Jira / Asana / Planner export
 - Shared team workspace (needs a backend)

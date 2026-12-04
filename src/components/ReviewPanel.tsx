@@ -2,21 +2,51 @@ import { useState } from "react";
 import { Extraction } from "../lib/claude";
 import { dueLabel, formatDate } from "../lib/dates";
 import { uid } from "../lib/storage";
-import { ActionItem, Meeting, Priority } from "../lib/types";
+import { ActionItem, Meeting, Priority, RAIDD_LABEL, RaiddEntry, RaiddStatus, RaiddType } from "../lib/types";
+
+export interface RaiddUpdate {
+  id: string;
+  status: RaiddStatus | null;
+  severity: Priority | null;
+  owner: string | null;
+  dueDate: string | null;
+  note: string;
+}
+
+export interface SaveBundle {
+  meeting: Meeting;
+  actions: ActionItem[];
+  updates: { id: string; status: ActionItem["status"]; note: string }[];
+  raidd: RaiddEntry[];
+  raiddUpdates: RaiddUpdate[];
+}
 
 interface Props {
   extraction: Extraction;
   notes: string;
   source: Meeting["source"];
   openActions: ActionItem[];
+  raidd: RaiddEntry[];
   onCancel: () => void;
-  onSave: (m: Meeting, a: ActionItem[], updates: { id: string; status: ActionItem["status"]; note: string }[]) => void;
+  onSave: (b: SaveBundle) => void;
 }
 
 type DraftAction = Extraction["action_items"][number] & { keep: boolean };
+interface DraftLog {
+  type: RaiddType;
+  title: string;
+  owner: string | null;
+  dueDate: string | null;
+  severity: Priority;
+  response: string;
+  sourceQuote: string;
+  fromCue: boolean;
+  keep: boolean;
+}
 const STATUS_WORD = { done: "Done", in_progress: "In progress", blocked: "Blocked" } as const;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function ReviewPanel({ extraction, notes, source, openActions, onCancel, onSave }: Props) {
+export function ReviewPanel({ extraction, notes, source, openActions, raidd, onCancel, onSave }: Props) {
   const [title, setTitle] = useState(extraction.title);
   const [date, setDate] = useState(extraction.meeting_date ?? "");
   const [summary, setSummary] = useState(extraction.summary);
@@ -29,19 +59,61 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
     Object.fromEntries(validUpdates.map((u) => [u.id, true])),
   );
 
+  const [log, setLog] = useState<DraftLog[]>(() => [
+    ...extraction.risks.map((r) => ({
+      type: r.type,
+      title: r.description,
+      owner: r.owner,
+      dueDate: r.due_date,
+      severity: r.severity,
+      response: r.mitigation ?? "",
+      sourceQuote: r.source_quote,
+      fromCue: r.from_cue,
+      keep: true,
+    })),
+    ...extraction.decisions.map((d) => ({
+      type: "decision" as const,
+      title: d.text,
+      owner: d.owner,
+      dueDate: null,
+      severity: "medium" as const,
+      response: d.context,
+      sourceQuote: d.source_quote,
+      fromCue: d.from_cue,
+      keep: true,
+    })),
+  ]);
+  const logById = new Map(raidd.map((e) => [e.id, e]));
+  const validLogUpdates = extraction.raidd_updates.filter((u) => logById.has(u.id));
+  const [applyLog, setApplyLog] = useState<Record<string, boolean>>(
+    Object.fromEntries(validLogUpdates.map((u) => [u.id, true])),
+  );
+
   const patch = (i: number, p: Partial<DraftAction>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const patchLog = (i: number, p: Partial<DraftLog>) => setLog((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
   const save = () => {
     const now = new Date().toISOString();
     const meetingId = uid();
+    const keptLog = log.filter((l) => l.keep && l.title.trim());
     const meeting: Meeting = {
       id: meetingId,
       title: title.trim() || "Untitled meeting",
       date: date || null,
       attendees: extraction.attendees,
       summary,
-      decisions: extraction.decisions,
-      risks: extraction.risks,
+      decisions: keptLog
+        .filter((l) => l.type === "decision")
+        .map((l) => ({ text: l.title, owner: l.owner, context: l.response })),
+      risks: keptLog
+        .filter((l) => l.type !== "decision")
+        .map((l) => ({
+          description: l.title,
+          type: l.type as Exclude<RaiddType, "decision">,
+          severity: l.severity,
+          owner: l.owner,
+          mitigation: l.response || null,
+        })),
       openQuestions: extraction.open_questions,
       nextMeeting: extraction.next_meeting,
       source,
@@ -66,11 +138,39 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
     const updates = validUpdates
       .filter((u) => applyUpdates[u.id])
       .map((u) => ({ id: u.id, status: u.new_status, note: `${date || "Update"} (${meeting.title}): “${u.evidence}”` }));
-    onSave(meeting, actions, updates);
+    const entries: RaiddEntry[] = keptLog.map((l) => ({
+      id: uid(),
+      type: l.type,
+      title: l.title.trim(),
+      owner: l.owner?.trim() || null,
+      dueDate: l.dueDate || null,
+      severity: l.severity,
+      status: "open",
+      response: l.response,
+      meetingId,
+      sourceQuote: l.sourceQuote,
+      fromCue: l.fromCue,
+      history: [],
+      createdAt: now,
+      updatedAt: now,
+    }));
+    const raiddUpdates: RaiddUpdate[] = validLogUpdates
+      .filter((u) => applyLog[u.id])
+      .map((u) => ({
+        id: u.id,
+        status: u.new_status,
+        severity: u.new_severity,
+        owner: u.new_owner,
+        dueDate: u.new_due_date,
+        note: `${u.note} “${u.evidence}”`,
+      }));
+    onSave({ meeting, actions, updates, raidd: entries, raiddUpdates });
   };
 
   const kept = items.filter((i) => i.keep).length;
-  const updatesKept = validUpdates.filter((u) => applyUpdates[u.id]).length;
+  const updatesKept =
+    validUpdates.filter((u) => applyUpdates[u.id]).length + validLogUpdates.filter((u) => applyLog[u.id]).length;
+  const logKept = log.filter((l) => l.keep).length;
 
   return (
     <section className="page">
@@ -84,8 +184,9 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
             Back
           </button>
           <button className="btn primary" onClick={save}>
-            Save {kept} action{kept === 1 ? "" : "s"}
-            {updatesKept ? ` + ${updatesKept} update${updatesKept === 1 ? "" : "s"}` : ""}
+            Save {plural(kept, "action")}
+            {logKept ? ` + ${logKept} log ${logKept === 1 ? "entry" : "entries"}` : ""}
+            {updatesKept ? ` + ${plural(updatesKept, "update")}` : ""}
           </button>
         </div>
       </header>
@@ -132,7 +233,8 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
                       <span>No due date</span>
                     )}
                     {a.priority === "high" && <span className="tag tag-danger">High priority</span>}
-                    {a.confidence !== "high" && (
+                    {a.from_cue && <span className="tag tag-cue">Dictated</span>}
+                    {a.confidence !== "high" && !a.from_cue && (
                       <span className="tag tag-warn">{a.confidence === "low" ? "Unsure" : "Implied"}</span>
                     )}
                   </span>
@@ -208,37 +310,84 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
         </section>
       )}
 
-      <div className="two-col">
+      <section className="block">
+        <h2>
+          New RAIDD log entries <span className="muted">{log.length}</span>
+        </h2>
+        <p className="hint-line">Risks, assumptions, issues, dependencies and decisions. Untick anything you don't want in the log.</p>
+        {log.length === 0 && <p className="muted">Nothing new for the log.</p>}
+        <ul className="task-list">
+          {log.map((l, i) => (
+            <li key={i} className={`task ${l.keep ? "" : "is-skipped"}`}>
+              <label className="task-main">
+                <input
+                  type="checkbox"
+                  className="check"
+                  checked={l.keep}
+                  onChange={(e) => patchLog(i, { keep: e.target.checked })}
+                  aria-label="Add to the RAIDD log"
+                />
+                <span className="task-body static">
+                  <span className="task-title">{l.title}</span>
+                  <span className="task-meta">
+                    <span className={`tag raidd-${l.type}`}>{RAIDD_LABEL[l.type].one}</span>
+                    {l.type !== "decision" && (
+                      <span>
+                        <span className={`dot sev-${l.severity}`} /> {l.severity[0].toUpperCase() + l.severity.slice(1)} impact
+                      </span>
+                    )}
+                    {l.owner && <span>{l.owner}</span>}
+                    {l.dueDate && <span>{formatDate(l.dueDate)}</span>}
+                    {l.fromCue && <span className="tag tag-cue">Dictated</span>}
+                  </span>
+                  {l.response && <span className="sub">{l.type === "decision" ? l.response : `Response: ${l.response}`}</span>}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {validLogUpdates.length > 0 && (
         <section className="block">
           <h2>
-            Decisions <span className="muted">{extraction.decisions.length}</span>
+            Updates to the RAIDD log <span className="muted">{validLogUpdates.length}</span>
           </h2>
-          {extraction.decisions.length === 0 && <p className="muted">None recorded.</p>}
-          <ul className="simple-list">
-            {extraction.decisions.map((d, i) => (
-              <li key={i}>
-                {d.text}
-                {d.context && <span className="sub">{d.context}</span>}
-              </li>
-            ))}
+          <ul className="task-list">
+            {validLogUpdates.map((u) => {
+              const e = logById.get(u.id)!;
+              const changes = [
+                u.new_status && u.new_status !== e.status && (u.new_status === "closed" ? "Close" : "Reopen"),
+                u.new_severity && u.new_severity !== e.severity && `Impact → ${u.new_severity}`,
+                u.new_owner && u.new_owner !== e.owner && `Owner → ${u.new_owner}`,
+                u.new_due_date && u.new_due_date !== e.dueDate && `Due → ${formatDate(u.new_due_date)}`,
+              ].filter(Boolean);
+              return (
+                <li key={u.id} className={`task ${applyLog[u.id] ? "" : "is-skipped"}`}>
+                  <label className="task-main">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      checked={!!applyLog[u.id]}
+                      onChange={(ev) => setApplyLog((s) => ({ ...s, [u.id]: ev.target.checked }))}
+                    />
+                    <span className="task-body static">
+                      <span className="task-title">{e.title}</span>
+                      <span className="task-meta">
+                        <span className={`tag raidd-${e.type}`}>{RAIDD_LABEL[e.type].one}</span>
+                        <span>{changes.length ? <strong>{changes.join(" · ")}</strong> : "Add a note"}</span>
+                        {u.from_cue && <span className="tag tag-cue">Dictated</span>}
+                      </span>
+                      <span className="sub">{u.note}</span>
+                      <span className="quote">“{u.evidence}”</span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
           </ul>
         </section>
-        <section className="block">
-          <h2>
-            Risks & issues <span className="muted">{extraction.risks.length}</span>
-          </h2>
-          {extraction.risks.length === 0 && <p className="muted">None recorded.</p>}
-          <ul className="simple-list">
-            {extraction.risks.map((r, i) => (
-              <li key={i}>
-                <span className={`dot sev-${r.severity}`} title={`${r.severity} severity`} />
-                {r.description}
-                {r.mitigation && <span className="sub">Mitigation: {r.mitigation}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      )}
 
       {extraction.open_questions.length > 0 && (
         <section className="block">

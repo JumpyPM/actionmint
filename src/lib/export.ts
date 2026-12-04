@@ -1,4 +1,5 @@
-import { ActionItem, AppData, Meeting } from "./types";
+import { ActionItem, AppData, Meeting, RAIDD_LABEL, RaiddEntry } from "./types";
+import { normalizeData } from "./storage";
 
 function download(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -20,6 +21,29 @@ export function exportActionsCsv(actions: ActionItem[], meetings: Meeting[]) {
     return [a.task, a.owner, a.dueDate, a.priority, a.status, m?.title, m?.date, a.notes].map(csvCell).join(",");
   });
   download("actions.csv", [header.join(","), ...rows].join("\n"), "text/csv");
+}
+
+export function exportRaiddCsv(entries: RaiddEntry[], meetings: Meeting[]) {
+  const byId = new Map(meetings.map((m) => [m.id, m]));
+  const header = ["Type", "Description", "Owner", "Due date", "Impact", "Status", "Response / rationale", "Raised in", "Raised on", "History"];
+  const rows = entries.map((e) => {
+    const m = e.meetingId ? byId.get(e.meetingId) : undefined;
+    return [
+      RAIDD_LABEL[e.type].one,
+      e.title,
+      e.owner,
+      e.dueDate,
+      e.type === "decision" ? "" : e.severity,
+      e.status,
+      e.response,
+      m?.title,
+      m?.date ?? e.createdAt.slice(0, 10),
+      e.history.map((h) => `${h.date}: ${h.note}`).join(" | "),
+    ]
+      .map(csvCell)
+      .join(",");
+  });
+  download("raidd-log.csv", [header.join(","), ...rows].join("\n"), "text/csv");
 }
 
 export function meetingMarkdown(m: Meeting, actions: ActionItem[]): string {
@@ -65,5 +89,5 @@ export function exportBackup(data: AppData) {
 export async function readBackup(file: File): Promise<AppData> {
   const parsed = JSON.parse(await file.text()) as Partial<AppData>;
   if (!Array.isArray(parsed.meetings) || !Array.isArray(parsed.actions)) throw new Error("Not an ActionMint backup file.");
-  return { meetings: parsed.meetings, actions: parsed.actions };
+  return normalizeData(parsed);
 }

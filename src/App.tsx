@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadData, loadSettings, saveData, saveSettings, today } from "./lib/storage";
-import { ActionItem, AppData, Meeting, Settings } from "./lib/types";
+import { ActionItem, AppData, RaiddEntry, Settings } from "./lib/types";
+import { SaveBundle } from "./components/ReviewPanel";
+import { RaiddPanel } from "./components/RaiddPanel";
 import { CapturePanel } from "./components/CapturePanel";
 import { ActionsPanel } from "./components/ActionsPanel";
 import { MeetingsPanel } from "./components/MeetingsPanel";
@@ -9,7 +11,7 @@ import { ProgramBanner } from "./components/ProgramBanner";
 import { HelpPanel } from "./components/HelpPanel";
 import { CheckInsPanel } from "./components/CheckInsPanel";
 
-type Tab = "capture" | "actions" | "checkins" | "meetings" | "settings" | "help";
+type Tab = "capture" | "actions" | "raidd" | "checkins" | "meetings" | "settings" | "help";
 
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
@@ -39,7 +41,7 @@ export default function App() {
     [data.actions],
   );
 
-  const addMeeting = (meeting: Meeting, actions: ActionItem[], updates: { id: string; status: ActionItem["status"]; note: string }[]) => {
+  const addMeeting = ({ meeting, actions, updates, raidd, raiddUpdates }: SaveBundle) => {
     setData((d) => {
       const now = new Date().toISOString();
       const updated = d.actions.map((a) => {
@@ -47,7 +49,20 @@ export default function App() {
         if (!u) return a;
         return { ...a, status: u.status, notes: [a.notes, u.note].filter(Boolean).join("\n"), updatedAt: now };
       });
-      return { meetings: [meeting, ...d.meetings], actions: [...actions, ...updated] };
+      const log = d.raidd.map((e) => {
+        const u = raiddUpdates.find((x) => x.id === e.id);
+        if (!u) return e;
+        return {
+          ...e,
+          status: u.status ?? e.status,
+          severity: u.severity ?? e.severity,
+          owner: u.owner ?? e.owner,
+          dueDate: u.dueDate ?? e.dueDate,
+          history: [...e.history, { date: meeting.date ?? now.slice(0, 10), meetingId: meeting.id, note: u.note }],
+          updatedAt: now,
+        };
+      });
+      return { meetings: [meeting, ...d.meetings], actions: [...actions, ...updated], raidd: [...raidd, ...log] };
     });
     setOpenMeetingId(meeting.id);
     setTab("meetings");
@@ -61,15 +76,30 @@ export default function App() {
 
   const deleteAction = (id: string) => setData((d) => ({ ...d, actions: d.actions.filter((a) => a.id !== id) }));
 
+  const upsertRaidd = (entry: RaiddEntry) =>
+    setData((d) => ({
+      ...d,
+      raidd: d.raidd.some((e) => e.id === entry.id)
+        ? d.raidd.map((e) => (e.id === entry.id ? { ...entry, updatedAt: new Date().toISOString() } : e))
+        : [entry, ...d.raidd],
+    }));
+  const deleteRaidd = (id: string) => setData((d) => ({ ...d, raidd: d.raidd.filter((e) => e.id !== id) }));
+  const openRisks = useMemo(
+    () => data.raidd.filter((e) => e.status === "open" && (e.type === "risk" || e.type === "issue")).length,
+    [data.raidd],
+  );
+
   const deleteMeeting = (id: string) =>
     setData((d) => ({
       meetings: d.meetings.filter((m) => m.id !== id),
       actions: d.actions.filter((a) => a.meetingId !== id),
+      raidd: d.raidd.filter((e) => e.meetingId !== id),
     }));
 
   const tabs: { id: Tab; label: string; badge?: string }[] = [
     { id: "capture", label: "New meeting" },
     { id: "actions", label: "Actions", badge: openCount ? String(openCount) : undefined },
+    { id: "raidd", label: "RAIDD", badge: openRisks ? String(openRisks) : undefined },
     { id: "checkins", label: "Check-ins" },
     { id: "meetings", label: "Meetings" },
     { id: "settings", label: "Settings" },
@@ -99,7 +129,7 @@ export default function App() {
               onClick={() => setTab(t.id)}
             >
               {t.label}
-              {t.badge && <span className={overdueCount ? "badge warn" : "badge"}>{t.badge}</span>}
+              {t.badge && <span className={t.id === "actions" && overdueCount ? "badge warn" : "badge"}>{t.badge}</span>}
             </button>
           ))}
         </nav>
@@ -119,6 +149,7 @@ export default function App() {
           <CapturePanel
             settings={settings}
             openActions={data.actions.filter((a) => a.status !== "done")}
+            raidd={data.raidd}
             onSave={addMeeting}
             goSettings={() => setTab("settings")}
           />
@@ -145,6 +176,18 @@ export default function App() {
             }}
           />
         )}
+        {tab === "raidd" && (
+          <RaiddPanel
+            entries={data.raidd}
+            meetings={data.meetings}
+            onSave={upsertRaidd}
+            onDelete={deleteRaidd}
+            onOpenMeeting={(id) => {
+              setOpenMeetingId(id);
+              setTab("meetings");
+            }}
+          />
+        )}
         {tab === "meetings" && (
           <MeetingsPanel
             settings={settings}
@@ -164,6 +207,7 @@ export default function App() {
             setSettings={setSettings}
             actions={data.actions}
             meetings={data.meetings}
+            raidd={data.raidd}
             onUpdateAction={updateAction}
             goSettings={() => setTab("settings")}
           />
