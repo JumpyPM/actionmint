@@ -1,6 +1,6 @@
 # ActionMint
 
-**Turn meetings into decisions, action items and follow-through, using Claude.**
+**Keep your whole program on track: actions, deliverables and the critical path, a RAIDD log, check-ins, status reports and calendar reviews, with Claude doing the drafting.**
 
 **[Try the live demo →](https://jumpypm.github.io/actionmint/)** It's a sample program, already filled in, with no sign-up and no API key.
 

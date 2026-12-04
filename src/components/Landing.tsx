@@ -63,11 +63,12 @@ export function Landing({ hasOwnData, onDemo, onOwn }: Props) {
             <span className="eyebrow-dot" aria-hidden /> For program and operations managers
           </p>
           <h1>
-            Turn meetings into <span className="hl">follow-through</span>.
+            Keep your whole program <span className="hl">on track</span>.
           </h1>
           <p className="hero-lede">
-            A free, open-source assistant that uses Claude to turn meeting notes into actions, a live RAIDD log, a
-            critical path, team check-ins and a weekly status report.
+            A free, open-source assistant for program managers: actions and deliverables with a critical path, a live
+            RAIDD log, team check-ins, weekly status reports and a review of where your time goes, with Claude doing the
+            drafting and meetings feeding it all.
           </p>
           <div className="cta">
             <button className="cta-primary" onClick={onDemo}>
