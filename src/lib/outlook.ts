@@ -59,7 +59,9 @@ export async function signIn(settings: Settings): Promise<AccountInfo> {
 export async function signOut(settings: Settings): Promise<void> {
   const a = await app(settings);
   const account = await currentAccount(settings);
-  if (account) await a.logoutPopup({ account });
+  // Forget the account in this browser only; no pop-up, and the person stays signed in to Microsoft elsewhere.
+  if (account) await a.clearCache({ account });
+  a.setActiveAccount(null);
 }
 
 async function token(settings: Settings): Promise<string> {
