@@ -1,4 +1,5 @@
 import { daysFromToday, formatDate } from "../lib/dates";
+import { today } from "../lib/storage";
 import { ActionItem, HEALTH_LABEL, hasProgram, Settings } from "../lib/types";
 
 interface Props {
@@ -35,7 +36,7 @@ export function ProgramBanner({ settings, actions, setSettings, goSettings }: Pr
   const org = [settings.companyName, settings.teamName].filter(Boolean).join(" · ");
 
   return (
-    <section className="program">
+    <section className={`program program-${settings.health || "none"}`}>
       <div className="program-top">
         <div className="program-id">
           {org && <p className="eyebrow">{org}</p>}
@@ -46,7 +47,14 @@ export function ProgramBanner({ settings, actions, setSettings, goSettings }: Pr
           <span className="sr-only">Program status</span>
           <select
             value={settings.health}
-            onChange={(e) => setSettings({ ...settings, health: e.target.value as Settings["health"] })}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                health: e.target.value as Settings["health"],
+                healthNote: "", // a new status needs a new reason
+                healthUpdatedAt: e.target.value ? today() : "",
+              })
+            }
             aria-label="Program status"
           >
             <option value="">Set status</option>
@@ -58,6 +66,27 @@ export function ProgramBanner({ settings, actions, setSettings, goSettings }: Pr
           </select>
         </label>
       </div>
+
+      {settings.health ? (
+        <div className={`status-line status-${settings.health}`}>
+          <span className="status-word">
+            <span className="status-icon" aria-hidden>
+              {settings.health === "on_track" ? "●" : settings.health === "at_risk" ? "▲" : "■"}
+            </span>{" "}
+            {HEALTH_LABEL[settings.health]}
+          </span>
+          {settings.healthUpdatedAt && <span className="muted small">set {countdown(settings.healthUpdatedAt)}</span>}
+          <input
+            className="status-note"
+            value={settings.healthNote}
+            placeholder="Add a one-line reason (optional), e.g. “Kitchen fit-out behind schedule”"
+            onChange={(e) => setSettings({ ...settings, healthNote: e.target.value })}
+            aria-label="Reason for the status"
+          />
+        </div>
+      ) : (
+        <p className="status-line status-none muted small">No status set. Choose one at the top right; it's used in your status reports.</p>
+      )}
 
       <dl className="program-facts">
         {settings.targetDate && (

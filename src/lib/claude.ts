@@ -496,7 +496,10 @@ export async function prepareReport(
   const parts = [`Today's date: ${todayIso}`, `Report period: ${from} to ${to}`, `Audience: ${input.audience}`];
   const ctx = programContext(settings);
   if (ctx) parts.push(ctx);
-  if (settings.health) parts.push(`Status the program manager last set: ${HEALTH_LABEL[settings.health]}`);
+  if (settings.health)
+    parts.push(
+      `Status the program manager last set${settings.healthUpdatedAt ? ` (on ${settings.healthUpdatedAt})` : ""}: ${HEALTH_LABEL[settings.health]}${settings.healthNote ? `. Reason: ${settings.healthNote}` : ""}`,
+    );
   parts.push(`RAG rules (from the program manager):\n${settings.ragRules.trim() || DEFAULT_RAG_RULES}`);
   if (data.previous)
     parts.push(

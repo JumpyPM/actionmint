@@ -72,6 +72,8 @@ export interface Settings {
   sponsor: string;
   targetDate: string; // YYYY-MM-DD
   health: "" | "on_track" | "at_risk" | "off_track";
+  healthNote: string; // one-line reason for the status
+  healthUpdatedAt: string; // YYYY-MM-DD the status was last set
   nextMilestone: string;
   nextMilestoneDate: string; // YYYY-MM-DD
   ragRules: string; // how to rate Red / Amber / Green, used for status reports
@@ -215,6 +217,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sponsor: "",
   targetDate: "",
   health: "",
+  healthNote: "",
+  healthUpdatedAt: "",
   nextMilestone: "",
   nextMilestoneDate: "",
   ragRules: "", // filled from DEFAULT_RAG_RULES below

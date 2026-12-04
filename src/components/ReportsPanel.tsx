@@ -387,7 +387,10 @@ function ReportView({
       {settings.health !== health && (
         <div className="callout">
           Your program banner says <strong>{settings.health ? HEALTH_LABEL[settings.health] : "no status"}</strong>.{" "}
-          <button className="link" onClick={() => setSettings({ ...settings, health })}>
+          <button
+            className="link"
+            onClick={() => setSettings({ ...settings, health, healthNote: b.headline, healthUpdatedAt: today() })}
+          >
             Set it to {HEALTH_LABEL[health as Exclude<Settings["health"], "">]}
           </button>
         </div>

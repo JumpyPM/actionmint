@@ -45,6 +45,8 @@ export function demoSettings(): Partial<Settings> {
     sponsor: "Dana Whitfield, COO",
     targetDate: day(36),
     health: "at_risk",
+    healthNote: "Kitchen fit-out and the internet install both need attention.",
+    healthUpdatedAt: day(-3),
     nextMilestone: "IT cutover weekend",
     nextMilestoneDate: day(15),
     teamMembers: DEMO_TEAM,
