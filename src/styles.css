@@ -69,6 +69,7 @@ textarea { resize: vertical; width: 100%; }
 .card.center { text-align: center; }
 
 .muted { color: var(--muted); }
+.hint { color: var(--warn); }
 .small { font-size: 0.85rem; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row.between { justify-content: space-between; }

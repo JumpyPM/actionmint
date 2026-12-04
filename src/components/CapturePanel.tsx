@@ -159,9 +159,21 @@ export function CapturePanel({ settings, openActions, onSave, goSettings }: Prop
               </button>
               <span className="muted small">{notes.length.toLocaleString()} characters</span>
             </div>
-            <button className="btn primary" disabled={busy || !notes.trim() || !settings.apiKey} onClick={run}>
-              {busy ? `Extracting… ${progress ? `(${progress.toLocaleString()} chars)` : ""}` : "Extract actions"}
-            </button>
+            <div className="row">
+              {!busy && !settings.apiKey && (
+                <span className="small hint">
+                  Add your API key in{" "}
+                  <button className="link" onClick={goSettings}>
+                    Settings
+                  </button>{" "}
+                  to extract
+                </span>
+              )}
+              {!busy && settings.apiKey && !notes.trim() && <span className="small hint">Paste or load some notes first</span>}
+              <button className="btn primary" disabled={busy || !notes.trim() || !settings.apiKey} onClick={run}>
+                {busy ? `Extracting… ${progress ? `(${progress.toLocaleString()} chars)` : ""}` : "Extract actions"}
+              </button>
+            </div>
           </div>
           {openActions.length > 0 && (
             <p className="muted small">
