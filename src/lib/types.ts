@@ -48,6 +48,7 @@ export interface Meeting {
   nextMeeting: string | null;
   source: "paste" | "file" | "outlook-event" | "outlook-email";
   rawNotes: string;
+  clarifications?: { question: string; answer: string }[];
   createdAt: string;
 }
 

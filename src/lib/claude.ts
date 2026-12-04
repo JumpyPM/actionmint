@@ -72,6 +72,21 @@ export const ExtractionSchema = z.object({
     )
     .describe("Changes to entries already in the RAIDD log. Use null for fields that did not change."),
   next_meeting: z.string().nullable(),
+  clarifying_questions: z
+    .array(
+      z.object({
+        question: z.string().describe("Short, specific question for the program manager"),
+        target_type: z.enum(["action", "risk", "decision", "none"]).describe("Which list the question is about"),
+        target_index: z.number().int().nullable().describe("0-based index into action_items, risks or decisions; null for none"),
+        field: z
+          .enum(["owner", "due_date", "keep", "type", "other"])
+          .describe('What the answer sets. keep = whether the item is real (values "keep" / "drop"); type = risk, assumption, issue or dependency'),
+        options: z
+          .array(z.object({ label: z.string(), value: z.string() }))
+          .describe("2-4 likely answers. Values: a name for owner, YYYY-MM-DD for due_date, keep/drop, a type, or a short text"),
+      }),
+    )
+    .describe("At most 4 questions, only where the answer would materially change the record; often empty"),
 });
 export type Extraction = z.infer<typeof ExtractionSchema>;
 
@@ -180,11 +195,24 @@ Spoken cues:
 - Do not also create a second entry for the discussion around the same cue. The cue phrase itself is not a topic.
 - Set from_cue false for everything you inferred from discussion.
 
+Clarifying questions:
+- Ask the program manager at most 4 questions, only where the notes are genuinely unclear and the answer would change the record: a high-priority action with no clear owner; a vague date ("end of the month" across a month boundary, "next sprint", "after the audit"); a name that could be two people; a statement that may or may not be a commitment; a risk that may already be an issue.
+- Do not ask what you can resolve from the notes, the team list or the meeting date. Do not ask about low-stakes items.
+- Still fill in your best reading of the record (or null), and point the question at the item it would change with target_type and target_index.
+- Give 2-4 likely answers as options, most likely first.
+- If clarifications from the program manager are provided, apply them as authoritative facts, do not ask those questions again, and ask new questions only if something critical is still unclear.
+
 - Return empty arrays rather than padding with weak items.`;
 
 export async function extractMeeting(
   settings: Settings,
-  input: { notes: string; hintTitle?: string; hintDate?: string | null; hintAttendees?: string[] },
+  input: {
+    notes: string;
+    hintTitle?: string;
+    hintDate?: string | null;
+    hintAttendees?: string[];
+    clarifications?: { question: string; answer: string }[];
+  },
   openActions: ActionItem[],
   raidd: RaiddEntry[],
   onProgress?: (chars: number) => void,
@@ -214,6 +242,10 @@ export async function extractMeeting(
     parts.push(`Existing open RAIDD log entries (for raidd_updates; do not duplicate these):\n${list}`);
   }
   parts.push(`<notes>\n${input.notes}\n</notes>`);
+  if (input.clarifications?.length)
+    parts.push(
+      `Clarifications from the program manager (authoritative; apply them):\n${input.clarifications.map((c) => `Q: ${c.question}\nA: ${c.answer}`).join("\n\n")}`,
+    );
   return runStructured(settings, ExtractionSchema, EXTRACT_SYSTEM, parts.join("\n\n"), onProgress);
 }
 

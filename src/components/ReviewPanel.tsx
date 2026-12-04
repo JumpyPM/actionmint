@@ -27,9 +27,20 @@ interface Props {
   source: Meeting["source"];
   openActions: ActionItem[];
   raidd: RaiddEntry[];
+  priorClarifications: Clarification[];
+  refining: boolean;
+  onRefine: (c: Clarification[]) => void;
   onCancel: () => void;
   onSave: (b: SaveBundle) => void;
 }
+
+export interface Clarification {
+  question: string;
+  answer: string;
+}
+type Question = Extraction["clarifying_questions"][number];
+type Answer = { answer: string; local: boolean } | "skipped";
+const LOG_TYPES = ["risk", "assumption", "issue", "dependency"];
 
 type DraftAction = Extraction["action_items"][number] & { keep: boolean };
 interface DraftLog {
@@ -46,7 +57,18 @@ interface DraftLog {
 const STATUS_WORD = { done: "Done", in_progress: "In progress", blocked: "Blocked" } as const;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function ReviewPanel({ extraction, notes, source, openActions, raidd, onCancel, onSave }: Props) {
+export function ReviewPanel({
+  extraction,
+  notes,
+  source,
+  openActions,
+  raidd,
+  priorClarifications,
+  refining,
+  onRefine,
+  onCancel,
+  onSave,
+}: Props) {
   const [title, setTitle] = useState(extraction.title);
   const [date, setDate] = useState(extraction.meeting_date ?? "");
   const [summary, setSummary] = useState(extraction.summary);
@@ -89,6 +111,54 @@ export function ReviewPanel({ extraction, notes, source, openActions, raidd, onC
     Object.fromEntries(validLogUpdates.map((u) => [u.id, true])),
   );
 
+  const questions = extraction.clarifying_questions ?? [];
+  const [answers, setAnswers] = useState<Record<number, Answer>>({});
+  const clarifications: Clarification[] = [
+    ...priorClarifications,
+    ...questions.flatMap((q, i) => {
+      const a = answers[i];
+      return a && a !== "skipped" ? [{ question: q.question, answer: a.answer }] : [];
+    }),
+  ];
+  const needsRefine = Object.values(answers).some((a) => a !== "skipped" && !a.local);
+
+  /** Index into the combined RAIDD draft list (risks first, then decisions), or -1. */
+  const logIndex = (q: Question) =>
+    q.target_index == null
+      ? -1
+      : q.target_type === "risk" && q.target_index < extraction.risks.length
+        ? q.target_index
+        : q.target_type === "decision" && q.target_index < extraction.decisions.length
+          ? extraction.risks.length + q.target_index
+          : -1;
+  const targetLabel = (q: Question): string | null => {
+    if (q.target_type === "action" && q.target_index != null) return items[q.target_index]?.task ?? null;
+    const li = logIndex(q);
+    return li >= 0 ? log[li].title : null;
+  };
+
+  /** Applies an answer to the item it is about. Returns false when the answer needs Claude to re-read the notes. */
+  const applyLocally = (q: Question, value: string): boolean => {
+    if (q.field === "other") return false;
+    if (q.target_type === "action" && q.target_index != null && items[q.target_index]) {
+      const i = q.target_index;
+      if (q.field === "owner") return patch(i, { owner: value }), true;
+      if (q.field === "due_date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return patch(i, { due_date: value }), true;
+      if (q.field === "keep") return patch(i, { keep: value !== "drop" }), true;
+      return false;
+    }
+    const li = logIndex(q);
+    if (li < 0) return false;
+    if (q.field === "owner") return patchLog(li, { owner: value }), true;
+    if (q.field === "due_date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return patchLog(li, { dueDate: value }), true;
+    if (q.field === "keep") return patchLog(li, { keep: value !== "drop" }), true;
+    if (q.field === "type" && LOG_TYPES.includes(value) && log[li].type !== "decision")
+      return patchLog(li, { type: value as RaiddType }), true;
+    return false;
+  };
+  const answer = (i: number, value: string, label: string) =>
+    setAnswers((a) => ({ ...a, [i]: { answer: label, local: applyLocally(questions[i], value) } }));
+
   const patch = (i: number, p: Partial<DraftAction>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const patchLog = (i: number, p: Partial<DraftLog>) => setLog((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
@@ -118,6 +188,7 @@ export function ReviewPanel({ extraction, notes, source, openActions, raidd, onC
       nextMeeting: extraction.next_meeting,
       source,
       rawNotes: notes,
+      clarifications: clarifications.length ? clarifications : undefined,
       createdAt: now,
     };
     const actions: ActionItem[] = items
@@ -190,6 +261,41 @@ export function ReviewPanel({ extraction, notes, source, openActions, raidd, onC
           </button>
         </div>
       </header>
+
+      {questions.length > 0 && (
+        <section className="card questions">
+          <h2>
+            Claude has {questions.length === 1 ? "a question" : `${questions.length} questions`}
+          </h2>
+          <p className="muted small">Answers fill in the record below. Skip any you don't know.</p>
+          <ol className="question-list">
+            {questions.map((q, i) => (
+              <QuestionRow
+                key={i}
+                q={q}
+                about={targetLabel(q)}
+                state={answers[i]}
+                onAnswer={(v, label) => answer(i, v, label)}
+                onSkip={() => setAnswers((a) => ({ ...a, [i]: "skipped" }))}
+                onReset={() =>
+                  setAnswers((a) => {
+                    const { [i]: _, ...rest } = a;
+                    return rest;
+                  })
+                }
+              />
+            ))}
+          </ol>
+          {needsRefine && (
+            <div className="row wrap questions-foot">
+              <button className="btn primary" disabled={refining} onClick={() => onRefine(clarifications)}>
+                {refining ? "Claude is re-reading…" : "Update with my answers"}
+              </button>
+              <span className="muted small">Claude re-reads the notes with your answers. Edits you made below are replaced.</span>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="meeting-fields">
         <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Meeting title" />
@@ -405,5 +511,88 @@ export function ReviewPanel({ extraction, notes, source, openActions, raidd, onC
         </section>
       )}
     </section>
+  );
+}
+
+function QuestionRow({
+  q,
+  about,
+  state,
+  onAnswer,
+  onSkip,
+  onReset,
+}: {
+  q: Question;
+  about: string | null;
+  state: Answer | undefined;
+  onAnswer: (value: string, label: string) => void;
+  onSkip: () => void;
+  onReset: () => void;
+}) {
+  const [other, setOther] = useState("");
+  const [showOther, setShowOther] = useState(false);
+  const isDate = q.field === "due_date";
+  const freeAllowed = q.field !== "keep" && q.field !== "type";
+  return (
+    <li className={`question ${state ? "is-answered" : ""}`}>
+      <span className="question-text">{q.question}</span>
+      {about && <span className="sub">About: {about}</span>}
+      {state === "skipped" ? (
+        <span className="question-answer muted">
+          Skipped ·{" "}
+          <button className="link small" onClick={onReset}>
+            Answer
+          </button>
+        </span>
+      ) : state ? (
+        <span className="question-answer">
+          <span className="answer-check" aria-hidden>
+            ✓
+          </span>{" "}
+          {state.answer}
+          {!state.local && <span className="muted small"> (used when Claude re-reads)</span>} ·{" "}
+          <button className="link small" onClick={onReset}>
+            Change
+          </button>
+        </span>
+      ) : (
+        <div className="chip-options">
+          {q.options.map((o, j) => (
+            <button key={j} className="option" onClick={() => onAnswer(o.value, o.label)}>
+              {o.label}
+            </button>
+          ))}
+          {freeAllowed &&
+            (showOther ? (
+              <form
+                className="other-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (other.trim()) onAnswer(other.trim(), isDate ? formatDate(other) : other.trim());
+                }}
+              >
+                <input
+                  autoFocus
+                  type={isDate ? "date" : "text"}
+                  value={other}
+                  placeholder="Your answer"
+                  onChange={(e) => setOther(e.target.value)}
+                  aria-label="Your answer"
+                />
+                <button className="btn" type="submit" disabled={!other.trim()}>
+                  OK
+                </button>
+              </form>
+            ) : (
+              <button className="option quiet" onClick={() => setShowOther(true)}>
+                Other…
+              </button>
+            ))}
+          <button className="link small" onClick={onSkip}>
+            Skip
+          </button>
+        </div>
+      )}
+    </li>
   );
 }

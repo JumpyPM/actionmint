@@ -162,6 +162,22 @@ export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, 
         </section>
       )}
 
+      {meeting.clarifications && meeting.clarifications.length > 0 && (
+        <section className="block">
+          <h2>
+            Your clarifications <span className="muted">{meeting.clarifications.length}</span>
+          </h2>
+          <ul className="simple-list">
+            {meeting.clarifications.map((c, i) => (
+              <li key={i}>
+                {c.question}
+                <span className="sub">{c.answer}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="page-foot">
         <button className="link" onClick={() => setShowNotes((s) => !s)}>
           {showNotes ? "Hide original notes" : "Show original notes"}

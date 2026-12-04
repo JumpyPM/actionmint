@@ -8,6 +8,7 @@ ActionMint is a free, open-source web app for program and operations managers. P
 - **RAIDD log entries**: risks, assumptions, issues, dependencies and decisions, with owner, impact, review date and response
 - **Open questions** and the next meeting
 - **Status updates to actions and log entries you already track.** If someone says "the SSO request is done" or "close the risk about the vendor", ActionMint suggests that change instead of adding a duplicate.
+- **Clarifying questions.** When the notes are unclear in a way that matters (a high-priority task with no owner, "end of month", two people called John, a maybe-commitment, a risk that may already be an issue), Claude asks up to four quick questions with one-click answers. Answers about owners, dates and types fill in straight away; anything else can be sent back so Claude re-reads the notes with your answers. Answers are kept with the meeting.
 - **Spoken cues.** Say it in the meeting ("add a risk to the RAID: the vendor may slip, owner Peter, review by 12 June", "log a decision: we go with option B", "action for Maria: budget by Friday") and Claude records exactly that, marked *Dictated*.
 
 You review and edit everything before it's saved. Then you:
@@ -136,7 +137,6 @@ src/
 ## Ideas for next versions
 
 - Several programs with a switcher, and a full milestones list
-- Clarifying questions from Claude before saving
 - Read replies to check-ins and let Claude propose status updates
 - Jira / Asana / Planner export
 - Shared team workspace (needs a backend)

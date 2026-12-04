@@ -34,7 +34,8 @@ export function HelpPanel({ goSettings }: Props) {
           </li>
           <li>
             Go to <strong>New meeting</strong>, paste notes (or pick one from Outlook), click <strong>Extract actions</strong>,
-            review, and save.
+            review, and save. If something in the notes is unclear (no owner, a vague date, a maybe-commitment), Claude asks
+            up to four quick questions first; click an answer or skip.
           </li>
           <li>
             Track progress under <strong>Actions</strong>, and open a meeting under <strong>Meetings</strong> to draft the

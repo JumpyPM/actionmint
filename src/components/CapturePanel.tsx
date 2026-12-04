@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { extractMeeting, Extraction } from "../lib/claude";
 import { ActionItem, RaiddEntry, Settings } from "../lib/types";
 import { OutlookPicker, PickedSource } from "./OutlookPicker";
-import { ReviewPanel, SaveBundle } from "./ReviewPanel";
+import { Clarification, ReviewPanel, SaveBundle } from "./ReviewPanel";
 import { SAMPLE_NOTES } from "../lib/sample";
 import { formatDate } from "../lib/dates";
 
@@ -24,6 +24,9 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings 
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Extraction | null>(null);
+  const [clarifications, setClarifications] = useState<Clarification[]>([]);
+  const [round, setRound] = useState(0);
+  const [refining, setRefining] = useState(false);
 
   useEffect(() => sessionStorage.setItem("actionmint:draft", notes), [notes]);
 
@@ -36,31 +39,45 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings 
     setPicked({ kind: "file", title: f.name.replace(/\.[^.]+$/, ""), date: null, attendees: [], body: text });
   };
 
-  const run = async () => {
+  /** Reads the notes. With clarifications, re-reads them using the program manager's answers. */
+  const run = async (clar: Clarification[] = []) => {
+    const refine = clar.length > 0;
     setError("");
-    setResult(null);
-    setBusy(true);
-    setProgress(0);
+    if (refine) setRefining(true);
+    else {
+      setResult(null);
+      setBusy(true);
+      setProgress(0);
+    }
     try {
       const r = await extractMeeting(
         settings,
-        { notes, hintTitle: picked?.title, hintDate: picked?.date, hintAttendees: picked?.attendees },
+        { notes, hintTitle: picked?.title, hintDate: picked?.date, hintAttendees: picked?.attendees, clarifications: clar },
         openActions,
         raidd,
         setProgress,
       );
+      setClarifications(clar);
       setResult(r);
+      setRound((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+      setRefining(false);
     }
   };
 
   if (result) {
     return (
+      <>
+      {error && <div className="page"><div className="callout error">{error}</div></div>}
       <ReviewPanel
+        key={round}
         extraction={result}
+        priorClarifications={clarifications}
+        refining={refining}
+        onRefine={(c) => void run(c)}
         notes={notes}
         source={picked?.kind ?? "paste"}
         openActions={openActions}
@@ -71,8 +88,10 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings 
           setResult(null);
           setNotes("");
           setPicked(null);
+          setClarifications([]);
         }}
       />
+      </>
     );
   }
 
@@ -153,7 +172,7 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings 
                   Use sample notes
                 </button>
               </div>
-              <button className="btn primary" disabled={busy || !notes.trim() || !settings.apiKey} onClick={run}>
+              <button className="btn primary" disabled={busy || !notes.trim() || !settings.apiKey} onClick={() => void run()}>
                 {busy ? "Extracting…" : "Extract actions"}
               </button>
             </div>

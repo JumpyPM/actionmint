@@ -388,3 +388,24 @@ input[type="checkbox"].check { width: 18px; height: 18px; margin: 2px 1px 0; acc
 .block textarea { width: 100%; }
 .share .row { margin-top: 4px; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* ---------- Clarifying questions ---------- */
+.questions { border-color: var(--accent); background: var(--surface); margin-top: 8px; }
+.questions h2 { margin: 0 0 2px; font-size: 1rem; }
+.question-list { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 16px; }
+.question { line-height: 1.5; }
+.question-text { font-weight: 500; }
+.question .sub { display: block; color: var(--muted); font-size: 0.86rem; }
+.question.is-answered .question-text { color: var(--muted); font-weight: 400; }
+.question-answer { display: block; margin-top: 4px; font-size: 0.94rem; }
+.answer-check { color: var(--accent); font-weight: 700; }
+.chip-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.option {
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px;
+  padding: 5px 14px; font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.option:hover { border-color: var(--accent); color: var(--accent); }
+.option.quiet { color: var(--muted); }
+.other-form { display: flex; gap: 6px; align-items: center; }
+.other-form input { width: 200px; }
+.questions-foot { margin-top: 16px; align-items: center; gap: 12px; }
