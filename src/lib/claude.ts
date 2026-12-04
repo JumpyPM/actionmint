@@ -1,6 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
+import { demoDelay, isDemo } from "./mode";
+import { demoCheckIns, demoCoach, demoExtraction, demoFollowUp, demoReport } from "../demo/responses";
+import { demoCategory } from "../demo/calendar";
+import { byDay } from "./time";
 import { ActionItem, DEFAULT_RAG_RULES, DEFAULT_TIME_CATEGORIES, ReviewEvent, HEALTH_LABEL, Meeting, RaiddEntry, ReportBody, Settings, StatusReport } from "./types";
 
 // ---------- Schemas (structured outputs guarantee the JSON shape) ----------
@@ -152,6 +156,15 @@ async function runStructured<T extends z.ZodType>(
   }
 }
 
+/** In the demo: wait a moment, reporting progress as if Claude were writing. */
+async function simulate(onProgress?: (chars: number) => void, ms = 1800) {
+  const steps = 8;
+  for (let i = 1; i <= steps; i++) {
+    await demoDelay(ms / steps);
+    onProgress?.(i * 410);
+  }
+}
+
 // ---------- Program context ----------
 
 /** A short description of the person's program, so Claude understands names, jargon and what matters. */
@@ -217,6 +230,10 @@ export async function extractMeeting(
   raidd: RaiddEntry[],
   onProgress?: (chars: number) => void,
 ): Promise<Extraction> {
+  if (isDemo()) {
+    await simulate(onProgress);
+    return demoExtraction(openActions, raidd, input.clarifications);
+  }
   const parts: string[] = [];
   parts.push(`Today's date: ${new Date().toISOString().slice(0, 10)}`);
   const ctx = programContext(settings);
@@ -255,6 +272,10 @@ export async function draftFollowUp(
   actions: ActionItem[],
   tone: string,
 ): Promise<FollowUp> {
+  if (isDemo()) {
+    await simulate(undefined, 1000);
+    return demoFollowUp(settings, meeting, actions);
+  }
   const system = `You write concise, professional meeting follow-up emails for a program/operations manager.
 Structure: one-line thanks/context, short summary, decisions, action items as a list in the form "Owner — task (due date)", open questions, next meeting if known.
 Use plain text (no markdown symbols other than "-" bullets). Do not invent anything not in the record. Sign off with the sender's name if given.`;
@@ -330,6 +351,10 @@ export async function prepareCheckIns(
   raidd: RaiddEntry[],
   onProgress?: (chars: number) => void,
 ): Promise<CheckIns> {
+  if (isDemo()) {
+    await simulate(onProgress);
+    return demoCheckIns(settings, actions);
+  }
   const open = actions.filter((a) => a.status !== "done");
   if (!open.length) throw new ClaudeError("There are no open actions to check in on.");
   const meetingById = new Map(meetings.map((m) => [m.id, m]));
@@ -420,6 +445,10 @@ export async function prepareReport(
   data: { meetings: Meeting[]; actions: ActionItem[]; raidd: RaiddEntry[]; previous: StatusReport | undefined },
   onProgress?: (chars: number) => void,
 ): Promise<ReportBody> {
+  if (isDemo()) {
+    await simulate(onProgress, 2200);
+    return demoReport(input, data, data.previous?.body.overall.rag);
+  }
   const { periodStart: from, periodEnd: to } = input;
   const inPeriod = (iso: string | null | undefined) => !!iso && iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -541,6 +570,10 @@ const compactEvent = (e: ReviewEvent) => ({
 });
 
 export async function categorizeEvents(settings: Settings, categories: string[], events: ReviewEvent[]): Promise<Map<number, string>> {
+  if (isDemo()) {
+    await simulate(undefined, 900);
+    return new Map(events.map((e) => [e.ref, demoCategory(e.subject, e.attendees)]));
+  }
   const names = [...categories, "Other"];
   const parts = [
     programContext(settings),
@@ -558,6 +591,11 @@ export async function coachCalendar(
   input: TimeInput & { stats: Record<string, unknown> },
   onProgress?: (chars: number) => void,
 ): Promise<z.infer<typeof CoachSchema>> {
+  if (isDemo()) {
+    await simulate(onProgress, 1500);
+    const days = [...new Set(input.nextWeek.map((e) => new Date(e.start).toLocaleDateString("sv")))].sort();
+    return demoCoach(input.stats as never, input.thisWeek, byDay(input.nextWeek, days));
+  }
   const parts = [`Today's date: ${new Date().toISOString().slice(0, 10)}`];
   const ctx = programContext(settings);
   if (ctx) parts.push(ctx);

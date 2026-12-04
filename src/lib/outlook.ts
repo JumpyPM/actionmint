@@ -7,9 +7,13 @@ import type { AccountInfo, PublicClientApplication } from "@azure/msal-browser";
 const msal = () => import("@azure/msal-browser");
 import { Settings } from "./types";
 import { BUILT_IN_MS_CLIENT_ID } from "../config";
+import { demoDelay, isDemo } from "./mode";
+import { DEMO_ACCOUNT, demoEmails, demoEvents } from "../demo/outlook";
+import { demoCalendar } from "../demo/calendar";
 
 /** The app ID to use: the one entered in Settings, else the one built into this deployment. */
 export function msClientId(settings: Settings): string {
+  if (isDemo()) return "demo";
   return settings.msClientId || BUILT_IN_MS_CLIENT_ID;
 }
 
@@ -51,13 +55,21 @@ async function app(settings: Settings): Promise<PublicClientApplication> {
   return pca;
 }
 
+const DEMO_SIGNED_IN = "actionmint:demo:outlook";
+
 export async function currentAccount(settings: Settings): Promise<AccountInfo | null> {
+  if (isDemo()) return sessionStorage.getItem(DEMO_SIGNED_IN) ? DEMO_ACCOUNT : null;
   if (!msClientId(settings)) return null;
   const a = await app(settings);
   return a.getActiveAccount() ?? a.getAllAccounts()[0] ?? null;
 }
 
 export async function signIn(settings: Settings): Promise<AccountInfo> {
+  if (isDemo()) {
+    await demoDelay(700);
+    sessionStorage.setItem(DEMO_SIGNED_IN, "1");
+    return DEMO_ACCOUNT;
+  }
   const a = await app(settings);
   const res = await a.loginPopup({ scopes: SIGN_IN_SCOPES, prompt: "select_account" });
   a.setActiveAccount(res.account);
@@ -65,6 +77,10 @@ export async function signIn(settings: Settings): Promise<AccountInfo> {
 }
 
 export async function signOut(settings: Settings): Promise<void> {
+  if (isDemo()) {
+    sessionStorage.removeItem(DEMO_SIGNED_IN);
+    return;
+  }
   const a = await app(settings);
   const account = await currentAccount(settings);
   // Forget the account in this browser only; no pop-up, and the person stays signed in to Microsoft elsewhere.
@@ -141,6 +157,10 @@ interface GraphEvent {
 }
 
 export async function listRecentEvents(settings: Settings, daysBack = 14): Promise<OutlookEvent[]> {
+  if (isDemo()) {
+    await demoDelay(600);
+    return demoEvents();
+  }
   const end = new Date();
   end.setDate(end.getDate() + 1);
   const start = new Date();
@@ -221,6 +241,10 @@ function looksLikeAgenda(preview: string): boolean {
  * whether there's an agenda and is not stored or sent anywhere.
  */
 export async function listCalendar(settings: Settings, from: Date, to: Date): Promise<CalendarItem[]> {
+  if (isDemo()) {
+    await demoDelay(800);
+    return demoCalendar(from, to);
+  }
   const qs = new URLSearchParams({
     startDateTime: from.toISOString(),
     endDateTime: to.toISOString(),
@@ -273,6 +297,10 @@ interface GraphMessage {
 }
 
 export async function searchEmails(settings: Settings, query: string): Promise<OutlookEmail[]> {
+  if (isDemo()) {
+    await demoDelay(600);
+    return demoEmails(query);
+  }
   const qs = new URLSearchParams({
     $select: "id,subject,from,receivedDateTime,body",
     $top: "25",
@@ -296,6 +324,10 @@ export async function createDraft(
   body: string,
   to: string[],
 ): Promise<string | null> {
+  if (isDemo()) {
+    await demoDelay(700); // demo: nothing is created
+    return null;
+  }
   const msg = await graph<{ webLink?: string }>(settings, DRAFT_SCOPES, "/me/messages", {
     method: "POST",
     body: JSON.stringify({
@@ -309,6 +341,10 @@ export async function createDraft(
 
 /** Sends one email from the signed-in account (it also appears in Sent Items). Only called after the person confirms. */
 export async function sendEmail(settings: Settings, subject: string, body: string, to: string[]): Promise<void> {
+  if (isDemo()) {
+    await demoDelay(700); // demo: nothing is sent
+    return;
+  }
   const recipients = to.filter((t) => t.includes("@"));
   if (!recipients.length) throw new Error("No valid email address to send to.");
   await graph<void>(settings, SEND_SCOPES, "/me/sendMail", {

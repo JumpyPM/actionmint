@@ -4,6 +4,7 @@ import { redirectUri } from "../lib/outlook";
 import { BUILT_IN_MS_CLIENT_ID } from "../config";
 import { AppData, Settings, TeamMember } from "../lib/types";
 import { uid } from "../lib/storage";
+import { isDemo } from "../lib/mode";
 
 interface Props {
   settings: Settings;
@@ -29,6 +30,14 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
           <h1>Settings</h1>
         </div>
       </header>
+
+      {isDemo() && (
+        <div className="callout">
+          You're in the demo. These are sample settings, and no API key or Outlook account is needed: Claude's replies
+          and the Outlook account are simulated. Feel free to change anything; use <strong>Restart demo</strong> in the
+          bar above to start over.
+        </div>
+      )}
 
       <div className="card">
         <h2>Your program</h2>

@@ -2,6 +2,8 @@
 
 **Turn meetings into decisions, action items and follow-through, using Claude.**
 
+**[Try the live demo →](https://jumpypm.github.io/actionmint/)** It's a sample program, already filled in, with no sign-up and no API key.
+
 ActionMint is a free, open-source web app for program and operations managers. Paste meeting notes or a transcript, or pull a meeting or email thread straight from Outlook. Claude extracts:
 
 - **Action items** with owner, due date (relative dates like "next Wednesday" are resolved), priority, and the exact quote that supports each one
@@ -37,6 +39,11 @@ The program details you enter are also given to Claude as background, so extract
 ## Try it
 
 **Live app: https://jumpypm.github.io/actionmint/**
+
+The site opens on a short welcome page with two choices:
+
+- **Explore the demo.** This opens a fictional program (a 180-person office move) already populated with meetings and their notes, actions, a RAIDD log, past status reports and a calendar review. Every feature works, including extracting a new meeting with clarifying questions, preparing check-ins, writing a status report, reviewing the calendar and "sending" emails. No API key or Outlook account is needed: Claude's replies and the Outlook account are simulated, and nothing is sent anywhere. Demo data is stored separately from your own; *Restart demo* resets it.
+- **Start with my own data.** This uses your own Claude API key and, optionally, your Outlook account:
 
 1. Create an API key in the [Claude Console](https://platform.claude.com) (Settings → API keys) and paste it into ActionMint's **Settings**.
 2. Optionally, fill in **Settings → Your program** (company, team, program, target date and so on).
@@ -131,6 +138,8 @@ src/
   lib/outlook.ts       Microsoft sign-in and Graph calls (events, mail search, drafts, send)
   lib/storage.ts       localStorage persistence
   lib/dates.ts         Friendly dates and countdowns
+  lib/mode.ts          Demo vs own-data mode (stored separately)
+  demo/                The demo's sample program, simulated Claude replies and simulated Outlook
   lib/time.ts          Calendar review totals (hours by category and day, back-to-backs)
   lib/export.ts        CSV, Markdown minutes, JSON backup
   components/          New meeting, Review, Actions, RAIDD log, Check-ins, Reports, Calendar review, Program banner, Meetings, Follow-up, Settings

@@ -1,4 +1,4 @@
-import { CalendarItem } from "./outlook";
+import type { CalendarItem } from "./outlook";
 import { ReviewEvent } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");

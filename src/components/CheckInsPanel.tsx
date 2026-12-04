@@ -1,3 +1,4 @@
+import { isDemo } from "../lib/mode";
 import { useEffect, useState } from "react";
 import { CheckIns, prepareCheckIns } from "../lib/claude";
 import { daysFromToday, dueLabel } from "../lib/dates";
@@ -119,7 +120,7 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
     if (!sendable.length) return;
     if (mode === "send") {
       const names = sendable.map((d) => d.name).join(", ");
-      if (!confirm(`Send ${sendable.length} email${sendable.length === 1 ? "" : "s"} now from your Outlook account?\n\nTo: ${names}`)) return;
+      if (!confirm(`${isDemo() ? "Demo: nothing is really sent.\n\n" : ""}Send ${sendable.length} email${sendable.length === 1 ? "" : "s"} now from your Outlook account?\n\nTo: ${names}`)) return;
     }
     setSending(true);
     for (const d of sendable) {
@@ -238,8 +239,8 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
                       <span className="tag">{d.kind === "owner" ? "Check-in" : "Unblock request"}</span>
                     </label>
                     <span className={`email-state s-${d.state}`}>
-                      {d.state === "sent" && "Sent"}
-                      {d.state === "drafted" && "Saved to Drafts"}
+                      {d.state === "sent" && (isDemo() ? "Sent (demo: nothing really sent)" : "Sent")}
+                      {d.state === "drafted" && (isDemo() ? "Saved to Drafts (demo)" : "Saved to Drafts")}
                       {d.state === "working" && "Working…"}
                     </span>
                   </div>

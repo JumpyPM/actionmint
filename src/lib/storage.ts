@@ -1,12 +1,24 @@
 import { AppData, DEFAULT_SETTINGS, Meeting, RaiddEntry, Settings } from "./types";
+import { isDemo } from "./mode";
+import { demoData, demoSettings } from "../demo/data";
 
-const DATA_KEY = "actionmint:data:v1";
-const SETTINGS_KEY = "actionmint:settings:v1";
+const OWN_DATA_KEY = "actionmint:data:v1";
+const OWN_SETTINGS_KEY = "actionmint:settings:v1";
+const DEMO_DATA_KEY = "actionmint:demo:data:v1";
+const DEMO_SETTINGS_KEY = "actionmint:demo:settings:v1";
+const dataKey = () => (isDemo() ? DEMO_DATA_KEY : OWN_DATA_KEY);
+
+/** Clears the demo so it starts fresh with today's dates. */
+export function resetDemo() {
+  localStorage.removeItem(DEMO_DATA_KEY);
+  localStorage.removeItem(DEMO_SETTINGS_KEY);
+}
 const SESSION_KEY = "actionmint:apikey"; // key kept only for this tab unless "remember" is on
 
 export function loadData(): AppData {
   try {
-    const raw = localStorage.getItem(DATA_KEY);
+    const raw = localStorage.getItem(dataKey());
+    if (!raw && isDemo()) return demoData();
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppData>;
       return normalizeData(parsed);
@@ -53,13 +65,17 @@ function raiddFromMeeting(m: Meeting): RaiddEntry[] {
 }
 
 export function saveData(data: AppData): void {
-  localStorage.setItem(DATA_KEY, JSON.stringify(data));
+  localStorage.setItem(dataKey(), JSON.stringify(data));
 }
 
 export function loadSettings(): Settings {
   let s: Settings = { ...DEFAULT_SETTINGS };
+  if (isDemo()) {
+    const raw = localStorage.getItem(DEMO_SETTINGS_KEY);
+    return { ...DEFAULT_SETTINGS, ...demoSettings(), ...(raw ? (JSON.parse(raw) as Partial<Settings>) : {}) };
+  }
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = localStorage.getItem(OWN_SETTINGS_KEY);
     if (raw) s = { ...s, ...(JSON.parse(raw) as Partial<Settings>) };
   } catch {
     /* ignore */
@@ -79,12 +95,16 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings): void {
+  if (isDemo()) {
+    localStorage.setItem(DEMO_SETTINGS_KEY, JSON.stringify(s));
+    return;
+  }
   const { apiKey, ...rest } = s;
   if (s.rememberKey) {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...rest, apiKey }));
+    localStorage.setItem(OWN_SETTINGS_KEY, JSON.stringify({ ...rest, apiKey }));
     sessionStorage.removeItem(SESSION_KEY);
   } else {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...rest, apiKey: "" }));
+    localStorage.setItem(OWN_SETTINGS_KEY, JSON.stringify({ ...rest, apiKey: "" }));
     if (apiKey) sessionStorage.setItem(SESSION_KEY, apiKey);
     else sessionStorage.removeItem(SESSION_KEY);
   }

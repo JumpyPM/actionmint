@@ -4,6 +4,8 @@ import { ActionItem, RaiddEntry, Settings } from "../lib/types";
 import { OutlookPicker, PickedSource } from "./OutlookPicker";
 import { Clarification, ReviewPanel, SaveBundle } from "./ReviewPanel";
 import { SAMPLE_NOTES } from "../lib/sample";
+import { isDemo } from "../lib/mode";
+import { DEMO_TODAY_NOTES } from "../demo/data";
 import { formatDate } from "../lib/dates";
 
 type Source = "paste" | "outlook";
@@ -19,7 +21,9 @@ interface Props {
 
 export function CapturePanel({ settings, openActions, raidd, onSave, goSettings, onBack }: Props) {
   const [source, setSource] = useState<Source>("paste");
-  const [notes, setNotes] = useState(() => sessionStorage.getItem("actionmint:draft") ?? "");
+  const [notes, setNotes] = useState(
+    () => sessionStorage.getItem(isDemo() ? "actionmint:demo:draft" : "actionmint:draft") ?? (isDemo() ? DEMO_TODAY_NOTES : ""),
+  );
   const [picked, setPicked] = useState<PickedSource | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -29,7 +33,7 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings,
   const [round, setRound] = useState(0);
   const [refining, setRefining] = useState(false);
 
-  useEffect(() => sessionStorage.setItem("actionmint:draft", notes), [notes]);
+  useEffect(() => sessionStorage.setItem(isDemo() ? "actionmint:demo:draft" : "actionmint:draft", notes), [notes]);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -171,7 +175,7 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings,
                 <button
                   className="link"
                   onClick={() => {
-                    setNotes(SAMPLE_NOTES);
+                    setNotes(isDemo() ? DEMO_TODAY_NOTES : SAMPLE_NOTES);
                     setPicked(null);
                   }}
                 >
@@ -194,6 +198,8 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings,
                 </button>{" "}
                 to extract actions.
               </span>
+            ) : isDemo() ? (
+              "Demo: these are today's sample notes. Claude's reply is pre-written, so it's the same whatever you paste."
             ) : openActions.length > 0 || raidd.some((e) => e.status === "open") ? (
               "Claude will also check these notes against your open actions and RAIDD log."
             ) : (

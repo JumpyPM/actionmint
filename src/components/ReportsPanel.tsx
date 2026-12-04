@@ -1,3 +1,4 @@
+import { isDemo } from "../lib/mode";
 import { useEffect, useState } from "react";
 import { prepareReport } from "../lib/claude";
 import { formatDate } from "../lib/dates";
@@ -504,7 +505,7 @@ function ReportView({
           {msClientId(settings) &&
             (signedIn ? (
               <button className="btn primary" disabled={draftState !== ""} onClick={saveDraft}>
-                {draftState === "done" ? "Saved to Outlook Drafts" : draftState === "working" ? "Saving…" : "Save as Outlook draft"}
+                {draftState === "done" ? (isDemo() ? "Saved to Drafts (demo)" : "Saved to Outlook Drafts") : draftState === "working" ? "Saving…" : "Save as Outlook draft"}
               </button>
             ) : (
               <button

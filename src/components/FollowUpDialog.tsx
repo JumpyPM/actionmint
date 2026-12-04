@@ -1,3 +1,4 @@
+import { isDemo } from "../lib/mode";
 import { useEffect, useState } from "react";
 import { draftFollowUp } from "../lib/claude";
 import { createDraft, currentAccount } from "../lib/outlook";
@@ -109,7 +110,7 @@ export function FollowUpDialog({ settings, meeting, actions, onClose }: Props) {
                 setError("");
                 try {
                   const link = await createDraft(settings, subject, body, recipients);
-                  setMsg("Draft saved to your Outlook Drafts folder (not sent).");
+                  setMsg(isDemo() ? "Demo: in real use, this saves a draft to your Outlook Drafts folder." : "Draft saved to your Outlook Drafts folder (not sent).");
                   if (link) window.open(link, "_blank", "noopener");
                 } catch (e) {
                   setError(e instanceof Error ? e.message : String(e));

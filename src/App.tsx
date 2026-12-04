@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { loadData, loadSettings, saveData, saveSettings, today } from "./lib/storage";
+import { loadData, loadSettings, resetDemo, saveData, saveSettings, today } from "./lib/storage";
+import { getMode, hasOwnData, switchMode } from "./lib/mode";
+import { Landing } from "./components/Landing";
 import { ActionItem, AppData, RaiddEntry, Settings, StatusReport, TimeReview } from "./lib/types";
 import { ReportsPanel } from "./components/ReportsPanel";
 import { SaveBundle } from "./components/ReviewPanel";
@@ -15,10 +17,24 @@ import { CheckInsPanel } from "./components/CheckInsPanel";
 type Tab = "capture" | "actions" | "raidd" | "checkins" | "reports" | "meetings" | "settings" | "help";
 
 export default function App() {
+  const [mode] = useState(getMode);
+  const [showLanding, setShowLanding] = useState(() => mode === null);
+  if (showLanding)
+    return (
+      <Landing
+        hasOwnData={hasOwnData()}
+        onDemo={() => (mode === "demo" ? setShowLanding(false) : switchMode("demo"))}
+        onOwn={() => (mode === "own" ? setShowLanding(false) : switchMode("own"))}
+      />
+    );
+  return <Workspace demo={mode === "demo"} onAbout={() => setShowLanding(true)} />;
+}
+
+function Workspace({ demo, onAbout }: { demo: boolean; onAbout: () => void }) {
   const [data, setData] = useState<AppData>(loadData);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [tab, setTab] = useState<Tab>(() =>
-    !loadSettings().apiKey ? "settings" : loadData().actions.length ? "actions" : "capture",
+    demo ? "actions" : !loadSettings().apiKey ? "settings" : loadData().actions.length ? "actions" : "capture",
   );
   const [openMeetingId, setOpenMeetingId] = useState<string | null>(null);
 
@@ -137,7 +153,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
+        <button className="brand" onClick={onAbout} title="About ActionMint">
           <img src="./favicon.svg" alt="" width={24} height={24} />
           <strong>ActionMint</strong>
           {(settings.companyName || settings.programName) && (
@@ -145,7 +161,7 @@ export default function App() {
               {[settings.companyName, settings.programName].filter(Boolean).join(" · ")}
             </span>
           )}
-        </div>
+        </button>
         <div className="nav-right">
         <nav className="tabs" role="tablist">
           {tabs.map((t) => (
@@ -154,7 +170,10 @@ export default function App() {
               role="tab"
               aria-selected={tab === t.id || (t.id === "meetings" && tab === "capture")}
               className={tab === t.id || (t.id === "meetings" && tab === "capture") ? "tab active" : "tab"}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                if (t.id === "meetings") setOpenMeetingId(null); // the tab always opens the list
+                setTab(t.id);
+              }}
             >
               {t.label}
               {t.badge && <span className={t.id === "actions" && overdueCount ? "badge warn" : "badge"}>{t.badge}</span>}
@@ -171,6 +190,30 @@ export default function App() {
         </button>
         </div>
       </header>
+
+      {demo && (
+        <div className="demo-bar">
+          <span>
+            <strong>Demo</strong> · a sample program with made-up data. Everything works; nothing is sent anywhere.
+          </span>
+          <span className="demo-bar-actions">
+            <button
+              className="link"
+              onClick={() => {
+                if (confirm("Start the demo again from the beginning? Changes you made in the demo are discarded.")) {
+                  resetDemo();
+                  window.location.reload();
+                }
+              }}
+            >
+              Restart demo
+            </button>
+            <button className="btn small primary" onClick={() => switchMode("own")}>
+              Use my own data
+            </button>
+          </span>
+        </div>
+      )}
 
       <main>
         {tab === "capture" && (
@@ -264,9 +307,13 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        Your data is saved only in this browser.{" "}
+        {demo ? "Demo data is kept in this browser, separately from your own." : "Your data is saved only in this browser."}{" "}
         <button className="link" onClick={() => setTab("help")}>
           How to keep it safe
+        </button>
+        {" · "}
+        <button className="link" onClick={onAbout}>
+          About ActionMint
         </button>
       </footer>
     </div>
