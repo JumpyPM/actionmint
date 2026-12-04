@@ -73,6 +73,23 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
       </div>
 
       <div className="card">
+        <h2>Appearance</h2>
+        <div className="segmented" role="radiogroup" aria-label="Theme">
+          {(
+            [
+              ["light", "Light"],
+              ["dark", "Dark"],
+              ["system", "Match my computer"],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={settings.theme === v} className={settings.theme === v ? "on" : ""} onClick={() => set("theme", v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
         <h2>You and your team</h2>
         <label className="field">
           <span>Your name, for signing follow-up emails</span>

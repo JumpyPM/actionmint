@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Turn meeting notes and Outlook meetings into decisions, action items and follow-ups." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script>
+      // Apply the saved theme before the page paints, to avoid a flash of the wrong colours.
+      try {
+        document.documentElement.dataset.theme =
+          JSON.parse(localStorage.getItem("actionmint:settings:v1") || "{}").theme || "system";
+      } catch (e) {
+        document.documentElement.dataset.theme = "system";
+      }
+    </script>
     <title>ActionMint — meetings to actions</title>
   </head>
   <body>

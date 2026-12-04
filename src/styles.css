@@ -23,8 +23,29 @@
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
+:root { color-scheme: light; }
+/* Dark theme: chosen explicitly, or following the computer when the theme is "system". */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141517;
+  --surface: #1b1d20;
+  --hover: #222428;
+  --text: #e8e9eb;
+  --muted: #9ba1a9;
+  --faint: #6b7178;
+  --line: #2b2e33;
+  --accent: #34b3a5;
+  --accent-ink: #062320;
+  --accent-soft: #16302d;
+  --warn: #f0a44b;
+  --warn-soft: #33270f;
+  --danger: #f07b70;
+  --danger-soft: #3a1b18;
+  --ok-soft: #173023;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="system"] {
+    color-scheme: dark;
     --bg: #141517;
     --surface: #1b1d20;
     --hover: #222428;
@@ -258,3 +279,6 @@ input[type="checkbox"].check { width: 18px; height: 18px; margin: 2px 1px 0; acc
 .advanced summary:hover { color: var(--text); }
 .advanced[open] summary { margin-bottom: 4px; }
 .btn.quiet.danger { color: var(--danger); }
+.theme-btn { border: 1px solid var(--line); background: none; cursor: pointer; color: var(--text); width: 34px; height: 34px; margin-left: 6px; border-radius: 8px; font-size: 1.1rem; line-height: 1; }
+.theme-btn:hover { background: var(--hover); color: var(--text); }
+.nav-right { display: flex; align-items: center; gap: 4px; }

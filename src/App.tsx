@@ -16,6 +16,14 @@ export default function App() {
 
   useEffect(() => saveData(data), [data]);
   useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+  }, [settings.theme]);
+
+  const isDark =
+    settings.theme === "dark" ||
+    (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const toggleTheme = () => setSettings((s) => ({ ...s, theme: isDark ? "light" : "dark" }));
 
   const openCount = useMemo(() => data.actions.filter((a) => a.status !== "done").length, [data.actions]);
   const overdueCount = useMemo(
@@ -65,6 +73,7 @@ export default function App() {
           <img src="./favicon.svg" alt="" width={24} height={24} />
           <strong>ActionMint</strong>
         </div>
+        <div className="nav-right">
         <nav className="tabs" role="tablist">
           {tabs.map((t) => (
             <button
@@ -79,6 +88,15 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <button
+          className="theme-btn"
+          onClick={toggleTheme}
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {isDark ? "☀" : "☾"}
+        </button>
+        </div>
       </header>
 
       <main>

@@ -58,6 +58,7 @@ export interface Settings {
   msClientId: string;
   msAuthority: string;
   myName: string;
+  theme: "system" | "light" | "dark";
 }
 
 export interface AppData {
@@ -74,4 +75,5 @@ export const DEFAULT_SETTINGS: Settings = {
   msClientId: "",
   msAuthority: "https://login.microsoftonline.com/common",
   myName: "",
+  theme: "system",
 };
