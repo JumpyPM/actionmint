@@ -12,6 +12,7 @@ export interface ActionItem {
   sourceQuote: string;
   notes: string;
   lastNudgedAt?: string | null; // when a check-in or unblock email about it was last drafted or sent
+  completedAt?: string | null; // when it was marked done
   createdAt: string;
   updatedAt: string;
 }
@@ -72,6 +73,7 @@ export interface Settings {
   health: "" | "on_track" | "at_risk" | "off_track";
   nextMilestone: string;
   nextMilestoneDate: string; // YYYY-MM-DD
+  ragRules: string; // how to rate Red / Amber / Green, used for status reports
 }
 
 export interface TeamMember {
@@ -111,10 +113,39 @@ export const RAIDD_LABEL: Record<RaiddType, { one: string; many: string }> = {
 };
 export const RAIDD_TYPES = Object.keys(RAIDD_LABEL) as RaiddType[];
 
+export type Rag = "green" | "amber" | "red";
+export const RAG_LABEL: Record<Rag, string> = { green: "Green", amber: "Amber", red: "Red" };
+export const RAG_TO_HEALTH: Record<Rag, Settings["health"]> = { green: "on_track", amber: "at_risk", red: "off_track" };
+
+export interface ReportBody {
+  overall: { rag: Rag; rationale: string };
+  dimensions: { name: string; rag: Rag; rationale: string }[];
+  headline: string;
+  summary: string;
+  accomplishments: string[];
+  next_period: string[];
+  risks_issues: string[];
+  decisions: string[];
+  asks: string[];
+  data_gaps: string[];
+}
+
+export interface StatusReport {
+  id: string;
+  periodStart: string; // YYYY-MM-DD
+  periodEnd: string; // YYYY-MM-DD
+  audience: string;
+  extraNotes: string;
+  body: ReportBody;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppData {
   meetings: Meeting[];
   actions: ActionItem[];
   raidd: RaiddEntry[];
+  reports: StatusReport[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -138,7 +169,27 @@ export const DEFAULT_SETTINGS: Settings = {
   health: "",
   nextMilestone: "",
   nextMilestoneDate: "",
+  ragRules: "", // filled from DEFAULT_RAG_RULES below
 };
+
+export const DEFAULT_RAG_RULES = `Overall status is the worst of the dimensions below, unless the rationale explains otherwise.
+
+Green: on track for the next milestone and the target date; no high-priority action overdue; no open high-impact issue.
+
+Amber, if any of these is true:
+- a high-priority action is overdue by up to 7 days
+- more than 20% of open actions are overdue
+- an open high-impact risk has no mitigation
+- the next milestone is at risk but the team can recover without leadership help
+
+Red, if any of these is true:
+- the next milestone or target date will be missed without intervention
+- an open high-impact issue has no resolution plan
+- an action on the critical path has been blocked for more than 7 days
+- a decision or help from leadership is needed now
+
+Dimensions to rate: Schedule, Scope, Resources, Risks & issues.`;
+DEFAULT_SETTINGS.ragRules = DEFAULT_RAG_RULES;
 
 export const HEALTH_LABEL: Record<Exclude<Settings["health"], "">, string> = {
   on_track: "On track",

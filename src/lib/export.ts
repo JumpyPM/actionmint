@@ -1,4 +1,5 @@
-import { ActionItem, AppData, Meeting, RAIDD_LABEL, RaiddEntry } from "./types";
+import { ActionItem, AppData, Meeting, RAG_LABEL, RAIDD_LABEL, RaiddEntry, Settings, StatusReport } from "./types";
+import { formatDate } from "./dates";
 import { normalizeData } from "./storage";
 
 function download(filename: string, content: string, type: string) {
@@ -90,4 +91,75 @@ export async function readBackup(file: File): Promise<AppData> {
   const parsed = JSON.parse(await file.text()) as Partial<AppData>;
   if (!Array.isArray(parsed.meetings) || !Array.isArray(parsed.actions)) throw new Error("Not an ActionMint backup file.");
   return normalizeData(parsed);
+}
+
+// ---------- Status reports ----------
+
+const REPORT_SECTIONS: { key: "accomplishments" | "next_period" | "risks_issues" | "decisions" | "asks"; title: string }[] = [
+  { key: "accomplishments", title: "Done this period" },
+  { key: "next_period", title: "Coming up" },
+  { key: "risks_issues", title: "Risks and issues" },
+  { key: "decisions", title: "Decisions" },
+  { key: "asks", title: "Help needed" },
+];
+export { REPORT_SECTIONS };
+
+export function reportSubject(r: StatusReport, settings: Settings): string {
+  const name = settings.programName || "Program";
+  return `${name} status: ${RAG_LABEL[r.body.overall.rag]} (week ending ${formatDate(r.periodEnd)})`;
+}
+
+/** Plain-text version for email. Data gaps are left out: they are notes for the program manager. */
+export function reportText(r: StatusReport, settings: Settings): string {
+  const b = r.body;
+  const lines = [
+    `Overall: ${RAG_LABEL[b.overall.rag].toUpperCase()}. ${b.overall.rationale}`,
+    "",
+    b.headline,
+    "",
+    b.summary,
+    "",
+  ];
+  if (b.dimensions.length) {
+    lines.push("Status by area");
+    b.dimensions.forEach((d) => lines.push(`- ${d.name}: ${RAG_LABEL[d.rag]}. ${d.rationale}`));
+    lines.push("");
+  }
+  REPORT_SECTIONS.forEach(({ key, title }) => {
+    if (!b[key].length) return;
+    lines.push(title);
+    b[key].forEach((x) => lines.push(`- ${x}`));
+    lines.push("");
+  });
+  const sender = [settings.myName, settings.myRole].filter(Boolean).join(", ");
+  if (sender) lines.push(sender);
+  return lines.join("\n").trim();
+}
+
+export function exportReportMarkdown(r: StatusReport, settings: Settings) {
+  const b = r.body;
+  const lines = [
+    `# ${reportSubject(r, settings)}`,
+    "",
+    `_${formatDate(r.periodStart)} to ${formatDate(r.periodEnd)} · for ${r.audience}_`,
+    "",
+    `**Overall: ${RAG_LABEL[b.overall.rag]}.** ${b.overall.rationale}`,
+    "",
+    `**${b.headline}**`,
+    "",
+    b.summary,
+    "",
+  ];
+  if (b.dimensions.length) {
+    lines.push("| Area | Status | Why |", "|---|---|---|");
+    b.dimensions.forEach((d) => lines.push(`| ${d.name} | ${RAG_LABEL[d.rag]} | ${d.rationale} |`));
+    lines.push("");
+  }
+  REPORT_SECTIONS.forEach(({ key, title }) => {
+    if (!b[key].length) return;
+    lines.push(`## ${title}`, "");
+    b[key].forEach((x) => lines.push(`- ${x}`));
+    lines.push("");
+  });
+  download(`status-report-${r.periodEnd}.md`, lines.join("\n"), "text/markdown");
 }

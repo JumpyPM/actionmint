@@ -14,6 +14,7 @@ You review and edit everything before it's saved. Then you:
 
 - **Track actions** across all your meetings, grouped by when they're due (Overdue, Next 7 days, Later), and tick them off as they're done
 - **Keep one RAIDD log** across all meetings: filter by type, owner and status, edit entries, add your own, see each entry's history, and export to CSV
+- **Write the weekly status report.** Write your own Red / Amber / Green rules once (a starter set is included). Pick the period and audience, and Claude drafts the report from that period's meetings, completed and upcoming actions, and RAIDD changes. It rates each area (for example schedule, scope, resources, risks) against your rules, says which rule set each status, compares with last week, and lists what it couldn't check (such as budget) so you can add it. Edit, then copy, download as Markdown, or save as an Outlook draft. Past reports are kept so you can see the trend.
 - **See your program at a glance**: a banner with your company, team, program goal, sponsor, status (on track / at risk / off track), countdowns to the target date and next milestone, and open, overdue and blocked counts
 - **Follow up**: download minutes, or have Claude draft the follow-up email and save it straight to your Outlook Drafts
 - **Check in with your team**: add names and emails under *Settings → Team*, then open **Check-ins**. Claude reviews every open action, flags what's at risk and why, and drafts one short, tailored check-in per owner (plus an "unblock" request to whoever can help with a blocked item). You edit them, then copy, open in your mail app, save as Outlook drafts, or send after confirming. Actions show when each owner was last checked in.
@@ -46,7 +47,7 @@ Everything is saved in your browser on your computer, not on a server. The in-ap
 
 | What | After closing and reopening the site |
 |---|---|
-| Meetings, actions and RAIDD log | Kept |
+| Meetings, actions, RAIDD log and reports | Kept |
 | Program details and settings | Kept |
 | Outlook connection | Usually kept (Microsoft occasionally asks you to sign in again) |
 | Claude API key | Only if **Remember on this device** is ticked in Settings |
@@ -101,8 +102,8 @@ What it reads:
 
 ## Privacy
 
-- **No server, no data collection.** ActionMint has no server and collects no data. Your meetings, actions, RAIDD log and settings are stored only in your browser (`localStorage`).
-- **What goes to Anthropic.** The notes you extract from, and any Outlook meeting or email you choose to use, are sent to the Anthropic API using your own API key. Your program details (company, team, program name and so on) are sent with them as context. [Anthropic's terms and privacy policy](https://www.anthropic.com/legal/privacy) apply to that data.
+- **No server, no data collection.** ActionMint has no server and collects no data. Your meetings, actions, RAIDD log, reports and settings are stored only in your browser (`localStorage`).
+- **What goes to Anthropic.** The notes you extract from, and any Outlook meeting or email you choose to use, are sent to the Anthropic API using your own API key. Your program details (company, team, program name and so on) are sent with them as context. When you prepare check-ins or write a status report, the relevant actions, RAIDD entries, meeting summaries, your RAG rules and any notes you add are sent too. [Anthropic's terms and privacy policy](https://www.anthropic.com/legal/privacy) apply to that data.
 - **What Outlook access is used for.** ActionMint asks Microsoft for permissions step by step, only when you use a feature:
   - **Signing in:** read your profile and calendar (`User.Read`, `Calendars.Read`).
   - **First email search:** read your mail (`Mail.Read`).
@@ -129,13 +130,12 @@ src/
   lib/storage.ts       localStorage persistence
   lib/dates.ts         Friendly dates and countdowns
   lib/export.ts        CSV, Markdown minutes, JSON backup
-  components/          New meeting, Review, Actions, RAIDD log, Check-ins, Program banner, Meetings, Follow-up, Settings
+  components/          New meeting, Review, Actions, RAIDD log, Check-ins, Reports, Program banner, Meetings, Follow-up, Settings
 ```
 
 ## Ideas for next versions
 
 - Several programs with a switcher, and a full milestones list
-- Weekly status report with your own RAG rules
 - Clarifying questions from Claude before saving
 - Read replies to check-ins and let Claude propose status updates
 - Jira / Asana / Planner export

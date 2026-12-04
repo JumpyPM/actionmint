@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadData, loadSettings, saveData, saveSettings, today } from "./lib/storage";
-import { ActionItem, AppData, RaiddEntry, Settings } from "./lib/types";
+import { ActionItem, AppData, RaiddEntry, Settings, StatusReport } from "./lib/types";
+import { ReportsPanel } from "./components/ReportsPanel";
 import { SaveBundle } from "./components/ReviewPanel";
 import { RaiddPanel } from "./components/RaiddPanel";
 import { CapturePanel } from "./components/CapturePanel";
@@ -11,7 +12,7 @@ import { ProgramBanner } from "./components/ProgramBanner";
 import { HelpPanel } from "./components/HelpPanel";
 import { CheckInsPanel } from "./components/CheckInsPanel";
 
-type Tab = "capture" | "actions" | "raidd" | "checkins" | "meetings" | "settings" | "help";
+type Tab = "capture" | "actions" | "raidd" | "checkins" | "reports" | "meetings" | "settings" | "help";
 
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
@@ -47,7 +48,13 @@ export default function App() {
       const updated = d.actions.map((a) => {
         const u = updates.find((x) => x.id === a.id);
         if (!u) return a;
-        return { ...a, status: u.status, notes: [a.notes, u.note].filter(Boolean).join("\n"), updatedAt: now };
+        return {
+          ...a,
+          status: u.status,
+          completedAt: u.status === "done" ? now : a.completedAt,
+          notes: [a.notes, u.note].filter(Boolean).join("\n"),
+          updatedAt: now,
+        };
       });
       const log = d.raidd.map((e) => {
         const u = raiddUpdates.find((x) => x.id === e.id);
@@ -62,7 +69,7 @@ export default function App() {
           updatedAt: now,
         };
       });
-      return { meetings: [meeting, ...d.meetings], actions: [...actions, ...updated], raidd: [...raidd, ...log] };
+      return { ...d, meetings: [meeting, ...d.meetings], actions: [...actions, ...updated], raidd: [...raidd, ...log] };
     });
     setOpenMeetingId(meeting.id);
     setTab("meetings");
@@ -71,7 +78,13 @@ export default function App() {
   const updateAction = (id: string, patch: Partial<ActionItem>) =>
     setData((d) => ({
       ...d,
-      actions: d.actions.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: new Date().toISOString() } : a)),
+      actions: d.actions.map((a) => {
+        if (a.id !== id) return a;
+        const now = new Date().toISOString();
+        const completedAt =
+          patch.status === undefined ? a.completedAt : patch.status === "done" ? (a.status === "done" ? a.completedAt : now) : null;
+        return { ...a, ...patch, completedAt, updatedAt: now };
+      }),
     }));
 
   const deleteAction = (id: string) => setData((d) => ({ ...d, actions: d.actions.filter((a) => a.id !== id) }));
@@ -83,6 +96,12 @@ export default function App() {
         ? d.raidd.map((e) => (e.id === entry.id ? { ...entry, updatedAt: new Date().toISOString() } : e))
         : [entry, ...d.raidd],
     }));
+  const saveReport = (r: StatusReport) =>
+    setData((d) => ({
+      ...d,
+      reports: d.reports.some((x) => x.id === r.id) ? d.reports.map((x) => (x.id === r.id ? r : x)) : [r, ...d.reports],
+    }));
+  const deleteReport = (id: string) => setData((d) => ({ ...d, reports: d.reports.filter((r) => r.id !== id) }));
   const deleteRaidd = (id: string) => setData((d) => ({ ...d, raidd: d.raidd.filter((e) => e.id !== id) }));
   const openRisks = useMemo(
     () => data.raidd.filter((e) => e.status === "open" && (e.type === "risk" || e.type === "issue")).length,
@@ -91,6 +110,7 @@ export default function App() {
 
   const deleteMeeting = (id: string) =>
     setData((d) => ({
+      ...d,
       meetings: d.meetings.filter((m) => m.id !== id),
       actions: d.actions.filter((a) => a.meetingId !== id),
       raidd: d.raidd.filter((e) => e.meetingId !== id),
@@ -101,6 +121,7 @@ export default function App() {
     { id: "actions", label: "Actions", badge: openCount ? String(openCount) : undefined },
     { id: "raidd", label: "RAIDD", badge: openRisks ? String(openRisks) : undefined },
     { id: "checkins", label: "Check-ins" },
+    { id: "reports", label: "Reports" },
     { id: "meetings", label: "Meetings" },
     { id: "settings", label: "Settings" },
     { id: "help", label: "Help" },
@@ -186,6 +207,19 @@ export default function App() {
               setOpenMeetingId(id);
               setTab("meetings");
             }}
+          />
+        )}
+        {tab === "reports" && (
+          <ReportsPanel
+            settings={settings}
+            setSettings={setSettings}
+            meetings={data.meetings}
+            actions={data.actions}
+            raidd={data.raidd}
+            reports={data.reports}
+            onSave={saveReport}
+            onDelete={deleteReport}
+            goSettings={() => setTab("settings")}
           />
         )}
         {tab === "meetings" && (

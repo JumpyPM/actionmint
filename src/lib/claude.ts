@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
-import { ActionItem, Meeting, RaiddEntry, Settings } from "./types";
+import { ActionItem, DEFAULT_RAG_RULES, HEALTH_LABEL, Meeting, RaiddEntry, ReportBody, Settings, StatusReport } from "./types";
 
 // ---------- Schemas (structured outputs guarantee the JSON shape) ----------
 
@@ -337,4 +337,117 @@ export async function prepareCheckIns(
   parts.push(`Open RAIDD log entries: risks, assumptions, issues, dependencies (JSON):\n${JSON.stringify(openLog, null, 2)}`);
   parts.push(`Open questions from the related meetings (JSON):\n${JSON.stringify(relevantMeetings, null, 2)}`);
   return runStructured(settings, CheckInSchema, CHECKIN_SYSTEM, parts.join("\n\n"), onProgress);
+}
+
+// ---------- Weekly status report ----------
+
+const RagEnum = z.enum(["green", "amber", "red"]);
+const ReportSchema = z.object({
+  overall: z.object({
+    rag: RagEnum,
+    rationale: z.string().describe("1-2 sentences naming the specific rule(s) and facts that set this status"),
+  }),
+  dimensions: z
+    .array(z.object({ name: z.string(), rag: RagEnum, rationale: z.string().describe("One sentence, with the facts behind it") }))
+    .describe("One entry per dimension named in the rules, in that order"),
+  headline: z.string().describe("One sentence a busy executive could read alone"),
+  summary: z.string().describe("3-5 sentences: progress, what changed since the last report, what needs attention"),
+  accomplishments: z.array(z.string()).describe("Completed work and outcomes this period, most important first"),
+  next_period: z.array(z.string()).describe("Planned work for the next period, with owner and date where known"),
+  risks_issues: z.array(z.string()).describe("Top risks, issues and dependencies to watch, each with owner and response"),
+  decisions: z.array(z.string()).describe("Decisions made this period"),
+  asks: z.array(z.string()).describe("Specific help or decisions needed from the audience; empty if none"),
+  data_gaps: z
+    .array(z.string())
+    .describe("Things the rules ask about that the records cannot answer (e.g. budget), phrased as questions for the program manager"),
+});
+
+const REPORT_SYSTEM = `You write the weekly status report for a program manager, from their own records: meetings, action items and the RAIDD log.
+
+How to rate status:
+- Apply the program manager's RAG rules exactly as written. Rate each dimension the rules name, then the overall status.
+- In each rationale, cite the rule and the concrete facts (counts, item names, dates) that triggered it. If a rule cannot be assessed from the records, say so in data_gaps instead of guessing, and rate on what you can assess.
+- Compare with the previous report if one is given, and mention the trend (improved, unchanged, worsened) in the summary.
+
+How to write:
+- Write for the stated audience. Leadership and sponsors want outcomes, risks and asks, not task lists; a team audience wants more detail.
+- Be specific and brief. Each list item is one line: what, who, when. Most important first. At most 6 items per list.
+- Use only facts in the records and the program manager's extra notes. Never invent progress, dates or numbers.
+- Plain text inside each string; no markdown.`;
+
+export interface ReportInput {
+  periodStart: string;
+  periodEnd: string;
+  audience: string;
+  extraNotes: string;
+}
+
+export async function prepareReport(
+  settings: Settings,
+  input: ReportInput,
+  data: { meetings: Meeting[]; actions: ActionItem[]; raidd: RaiddEntry[]; previous: StatusReport | undefined },
+  onProgress?: (chars: number) => void,
+): Promise<ReportBody> {
+  const { periodStart: from, periodEnd: to } = input;
+  const inPeriod = (iso: string | null | undefined) => !!iso && iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const meetingTitle = new Map(data.meetings.map((m) => [m.id, m.title]));
+  const act = (a: ActionItem) => ({
+    task: a.task,
+    owner: a.owner ?? "Unassigned",
+    due: a.dueDate,
+    status: a.status,
+    priority: a.priority,
+    notes: a.notes || undefined,
+    meeting: meetingTitle.get(a.meetingId),
+  });
+  const open = data.actions.filter((a) => a.status !== "done");
+  const records = {
+    meetings_this_period: data.meetings
+      .filter((m) => inPeriod(m.date ?? m.createdAt))
+      .slice(0, 30)
+      .map((m) => ({ title: m.title, date: m.date, summary: m.summary, open_questions: m.openQuestions.map((q) => q.question) })),
+    actions_completed_this_period: data.actions.filter((a) => a.status === "done" && inPeriod(a.completedAt ?? a.updatedAt)).slice(0, 80).map(act),
+    actions_added_this_period: data.actions.filter((a) => inPeriod(a.createdAt)).slice(0, 80).map(act),
+    open_actions_counts: {
+      open: open.length,
+      overdue: open.filter((a) => a.dueDate && a.dueDate < todayIso).length,
+      blocked: open.filter((a) => a.status === "blocked").length,
+      high_priority_overdue: open.filter((a) => a.priority === "high" && a.dueDate && a.dueDate < todayIso).length,
+    },
+    open_actions_overdue_blocked_or_due_in_14_days: open
+      .filter((a) => a.status === "blocked" || (a.dueDate && a.dueDate <= addDays(todayIso, 14)))
+      .slice(0, 80)
+      .map(act),
+    raidd_open: data.raidd
+      .filter((e) => e.status === "open" && e.type !== "decision")
+      .slice(0, 80)
+      .map((e) => ({ type: e.type, title: e.title, owner: e.owner, impact: e.severity, due: e.dueDate, response: e.response || undefined })),
+    raidd_changed_this_period: data.raidd
+      .filter((e) => e.history.some((h) => inPeriod(h.date)) || (e.status === "closed" && inPeriod(e.updatedAt)))
+      .slice(0, 40)
+      .map((e) => ({ type: e.type, title: e.title, status: e.status, changes: e.history.filter((h) => inPeriod(h.date)).map((h) => h.note) })),
+    decisions_this_period: data.raidd
+      .filter((e) => e.type === "decision" && inPeriod(e.createdAt))
+      .map((e) => ({ decision: e.title, owner: e.owner, rationale: e.response || undefined })),
+  };
+
+  const parts = [`Today's date: ${todayIso}`, `Report period: ${from} to ${to}`, `Audience: ${input.audience}`];
+  const ctx = programContext(settings);
+  if (ctx) parts.push(ctx);
+  if (settings.health) parts.push(`Status the program manager last set: ${HEALTH_LABEL[settings.health]}`);
+  parts.push(`RAG rules (from the program manager):\n${settings.ragRules.trim() || DEFAULT_RAG_RULES}`);
+  if (data.previous)
+    parts.push(
+      `Previous report (${data.previous.periodStart} to ${data.previous.periodEnd}): overall ${data.previous.body.overall.rag}. ${data.previous.body.headline}\nDimensions: ${data.previous.body.dimensions.map((d) => `${d.name}: ${d.rag}`).join(", ")}`,
+    );
+  if (input.extraNotes.trim()) parts.push(`Extra notes from the program manager (treat as facts):\n${input.extraNotes.trim()}`);
+  parts.push(`Records (JSON):\n${JSON.stringify(records, null, 2)}`);
+  return runStructured(settings, ReportSchema, REPORT_SYSTEM, parts.join("\n\n"), onProgress);
+}
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }

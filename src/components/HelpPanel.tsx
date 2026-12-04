@@ -45,6 +45,11 @@ export function HelpPanel({ goSettings }: Props) {
             to have Claude draft a short check-in for each person with open work. You review every email; nothing is sent
             until you click Send and confirm.
           </li>
+          <li>
+            Each week, open <strong>Reports</strong>. Write down your own Red / Amber / Green rules once (or start from the
+            examples), then click <strong>Write status report</strong>. Claude rates the program against your rules,
+            explains why, and drafts the update; you edit it and copy it, download it or save it as an Outlook draft.
+          </li>
         </ol>
       </section>
 
@@ -76,7 +81,7 @@ export function HelpPanel({ goSettings }: Props) {
         <table className="help-table">
           <tbody>
             <tr>
-              <th>Meetings, actions and RAIDD log</th>
+              <th>Meetings, actions, RAIDD log and reports</th>
               <td className="ok">Kept</td>
             </tr>
             <tr>
