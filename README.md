@@ -10,7 +10,13 @@ ActionMint is a free, open-source web app for program and operations managers. P
 - **Open questions** and the next meeting
 - **Status updates to actions you already track.** If someone says "the SSO request is done", ActionMint suggests closing that item.
 
-You review and edit everything before it's saved. Then you track actions across all your meetings, export minutes, and have Claude draft the follow-up email, which you can save straight to your Outlook Drafts.
+You review and edit everything before it's saved. Then you:
+
+- **Track actions** across all your meetings, grouped by when they're due (Overdue, Next 7 days, Later), and tick them off as they're done
+- **See your program at a glance**: a banner with your company, team, program goal, sponsor, status (on track / at risk / off track), countdowns to the target date and next milestone, and open, overdue and blocked counts
+- **Follow up**: download minutes, or have Claude draft the follow-up email and save it straight to your Outlook Drafts
+
+The program details you enter are also given to Claude as background, so extractions and emails fit your context. Light and dark modes are included.
 
 | Review before saving | Action tracker |
 |---|---|
@@ -28,8 +34,9 @@ You review and edit everything before it's saved. Then you track actions across 
 **Live app: https://jumpypm.github.io/actionmint/**
 
 1. Create an API key in the [Claude Console](https://platform.claude.com) (Settings → API keys) and paste it into ActionMint's **Settings**.
-2. Go to **Capture → Try sample notes → Extract actions**.
-3. To use Outlook, go to **Capture → From Outlook → Sign in to Outlook**. On the hosted app this works with any Microsoft work or personal account, with no setup.
+2. Optionally, fill in **Settings → Your program** (company, team, program, target date and so on).
+3. Go to **New meeting → Use sample notes → Extract actions**, review the results, and save.
+4. To use Outlook, go to **New meeting → From Outlook → Sign in to Outlook**. On the hosted app this works with any Microsoft work or personal account, with no setup.
 
 ## Quick start (local)
 
@@ -43,7 +50,7 @@ npm install
 npm run dev
 ```
 
-Open the URL it prints, add your API key in **Settings**, then click **Capture → Try sample notes → Extract actions**.
+Open the URL it prints, add your API key in **Settings**, then click **New meeting → Use sample notes → Extract actions**.
 
 ## Publish on GitHub Pages
 
@@ -60,7 +67,7 @@ Outlook access uses Microsoft Graph with sign-in in the browser (MSAL). The host
 
 1. Go to the [Microsoft Entra admin center](https://entra.microsoft.com) → **App registrations** → **New registration**.
 2. **Name:** ActionMint. **Supported account types:** pick "Accounts in any organizational directory and personal Microsoft accounts", or only your organization's.
-3. **Redirect URI:** platform **Single-page application (SPA)**, value = the URL shown in ActionMint's *Settings → Outlook → Redirect URI*. Examples: `http://localhost:5173/` for dev, or `https://<your-user>.github.io/<repo-name>/` once deployed. You can add both.
+3. **Redirect URI:** platform **Single-page application (SPA)**, value = the URL shown in ActionMint's *Settings → Outlook → Use your own Microsoft app instead → Redirect URI*. Examples: `http://localhost:5173/` for dev, or `https://<your-user>.github.io/<repo-name>/` once deployed. You can add both.
 4. Click **Register**, copy the **Application (client) ID**, and paste it into ActionMint's Settings.
 5. Under **API permissions**, the app requests these *delegated* permissions at sign-in: `User.Read`, `Calendars.Read`, `Mail.Read`, `Mail.ReadWrite` (used only to create drafts; nothing is ever sent). Some organizations require an admin to approve them.
 
@@ -82,16 +89,20 @@ What it reads:
 
 ```
 src/
-  lib/claude.ts        Claude prompts, schemas (Zod) and API calls
+  config.ts            Built-in Microsoft app ID for this deployment
+  lib/claude.ts        Claude prompts, schemas (Zod), program context and API calls
   lib/outlook.ts       Microsoft sign-in and Graph calls (events, mail search, drafts)
   lib/storage.ts       localStorage persistence
+  lib/dates.ts         Friendly dates and countdowns
   lib/export.ts        CSV, Markdown minutes, JSON backup
-  components/          Capture, Review, Actions, Meetings, Follow-up, Settings
+  components/          New meeting, Review, Actions, Program banner, Meetings, Follow-up, Settings
 ```
 
 ## Ideas for next versions
 
 - Weekly status report generated from the week's meetings and action changes
+- Several programs with a switcher, and a full milestones list
+- A combined RAID log across all meetings
 - Reminder emails to owners of overdue actions
 - Jira / Asana / Planner export
 - Shared team workspace (needs a backend)
