@@ -15,11 +15,13 @@ export function msClientId(settings: Settings): string {
 
 // Permissions are requested step by step, only when a feature needs them (incremental consent):
 // signing in asks only for the profile and calendar; mail is asked for the first time you search email,
-// and draft creation the first time you save a draft. ActionMint never sends email.
+// draft creation the first time you save a draft, and sending only the first time you confirm sending
+// check-in emails. Nothing is ever sent without that confirmation.
 const SIGN_IN_SCOPES = ["User.Read", "Calendars.Read"];
 const CALENDAR_SCOPES = ["Calendars.Read"];
 const MAIL_READ_SCOPES = ["Mail.Read"];
 const DRAFT_SCOPES = ["Mail.ReadWrite"];
+const SEND_SCOPES = ["Mail.Send"]; // only for check-in emails, only after the person confirms sending
 const GRAPH = "https://graph.microsoft.com/v1.0";
 
 let pca: PublicClientApplication | null = null;
@@ -105,7 +107,9 @@ async function graph<T>(settings: Settings, scopes: string[], path: string, init
     }
     throw new Error(`Microsoft Graph ${res.status}: ${msg}`);
   }
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  // Some calls (such as sending mail, 202 Accepted) return no body.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export interface OutlookEvent {
@@ -203,4 +207,21 @@ export async function createDraft(
     }),
   });
   return msg.webLink ?? null;
+}
+
+/** Sends one email from the signed-in account (it also appears in Sent Items). Only called after the person confirms. */
+export async function sendEmail(settings: Settings, subject: string, body: string, to: string[]): Promise<void> {
+  const recipients = to.filter((t) => t.includes("@"));
+  if (!recipients.length) throw new Error("No valid email address to send to.");
+  await graph<void>(settings, SEND_SCOPES, "/me/sendMail", {
+    method: "POST",
+    body: JSON.stringify({
+      message: {
+        subject,
+        body: { contentType: "Text", content: body },
+        toRecipients: recipients.map((address) => ({ emailAddress: { address } })),
+      },
+      saveToSentItems: true,
+    }),
+  });
 }

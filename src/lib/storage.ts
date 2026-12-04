@@ -30,6 +30,16 @@ export function loadSettings(): Settings {
     /* ignore */
   }
   if (!s.rememberKey) s.apiKey = sessionStorage.getItem(SESSION_KEY) ?? "";
+  // Older versions kept team members as a plain list of names: turn them into directory entries.
+  if (!s.teamMembers?.length && s.team.trim()) {
+    s.teamMembers = s.team
+      .split("\n")
+      .map((n) => n.trim())
+      .filter(Boolean)
+      .map((name) => ({ id: uid(), name, email: "", role: "" }));
+    s.team = "";
+  }
+  s.teamMembers ??= [];
   return s;
 }
 

@@ -11,6 +11,7 @@ export interface ActionItem {
   status: ActionStatus;
   sourceQuote: string;
   notes: string;
+  lastNudgedAt?: string | null; // when a check-in or unblock email about it was last drafted or sent
   createdAt: string;
   updatedAt: string;
 }
@@ -54,7 +55,8 @@ export interface Settings {
   rememberKey: boolean;
   model: string;
   effort: "low" | "medium" | "high";
-  team: string; // one name per line, used to normalise owners
+  team: string; // legacy: one name per line (migrated into teamMembers)
+  teamMembers: TeamMember[];
   msClientId: string;
   msAuthority: string;
   myName: string;
@@ -72,6 +74,13 @@ export interface Settings {
   nextMilestoneDate: string; // YYYY-MM-DD
 }
 
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
 export interface AppData {
   meetings: Meeting[];
   actions: ActionItem[];
@@ -83,6 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   model: "claude-opus-5-5",
   effort: "medium",
   team: "",
+  teamMembers: [],
   msClientId: "",
   msAuthority: "https://login.microsoftonline.com/common",
   myName: "",
@@ -108,4 +118,20 @@ export const HEALTH_LABEL: Record<Exclude<Settings["health"], "">, string> = {
 /** True when the person has filled in any part of their program profile. */
 export function hasProgram(s: Settings): boolean {
   return !!(s.programName || s.companyName || s.teamName);
+}
+
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z\s]/g, "").trim();
+
+/**
+ * Finds the team member an action owner refers to: an exact name match, or a unique first-name match
+ * (so "Lena" finds "Lena Fischer").
+ */
+export function findMember(members: TeamMember[], owner: string | null): TeamMember | undefined {
+  if (!owner) return undefined;
+  const o = norm(owner);
+  const exact = members.find((m) => norm(m.name) === o);
+  if (exact) return exact;
+  const first = o.split(/\s+/)[0];
+  const byFirst = members.filter((m) => norm(m.name).split(/\s+/)[0] === first);
+  return byFirst.length === 1 ? byFirst[0] : undefined;
 }

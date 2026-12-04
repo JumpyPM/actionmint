@@ -7,8 +7,9 @@ import { MeetingsPanel } from "./components/MeetingsPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { ProgramBanner } from "./components/ProgramBanner";
 import { HelpPanel } from "./components/HelpPanel";
+import { CheckInsPanel } from "./components/CheckInsPanel";
 
-type Tab = "capture" | "actions" | "meetings" | "settings" | "help";
+type Tab = "capture" | "actions" | "checkins" | "meetings" | "settings" | "help";
 
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
@@ -69,6 +70,7 @@ export default function App() {
   const tabs: { id: Tab; label: string; badge?: string }[] = [
     { id: "capture", label: "New meeting" },
     { id: "actions", label: "Actions", badge: openCount ? String(openCount) : undefined },
+    { id: "checkins", label: "Check-ins" },
     { id: "meetings", label: "Meetings" },
     { id: "settings", label: "Settings" },
     { id: "help", label: "Help" },
@@ -156,6 +158,16 @@ export default function App() {
         )}
         {tab === "settings" && <SettingsPanel settings={settings} setSettings={setSettings} data={data} setData={setData} />}
         {tab === "help" && <HelpPanel goSettings={() => setTab("settings")} />}
+        {tab === "checkins" && (
+          <CheckInsPanel
+            settings={settings}
+            setSettings={setSettings}
+            actions={data.actions}
+            meetings={data.meetings}
+            onUpdateAction={updateAction}
+            goSettings={() => setTab("settings")}
+          />
+        )}
       </main>
 
       <footer className="footer">

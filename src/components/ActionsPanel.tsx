@@ -25,6 +25,11 @@ const isOverdue = (a: ActionItem) => isOpen(a) && !!a.dueDate && daysFromToday(a
 const isThisWeek = (a: ActionItem) =>
   isOpen(a) && !!a.dueDate && daysFromToday(a.dueDate) >= 0 && daysFromToday(a.dueDate) <= 7;
 
+function nudgedLabel(iso: string): string {
+  const n = -daysFromToday(iso.slice(0, 10));
+  return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+}
+
 function group(a: ActionItem): string {
   if (a.status === "done") return "Done";
   if (!a.dueDate) return "No due date";
@@ -193,6 +198,7 @@ function ActionRow({
             {a.status === "in_progress" && <span className="tag">In progress</span>}
             {a.status === "blocked" && <span className="tag tag-danger">Blocked</span>}
             {a.priority === "high" && !done && <span className="tag tag-danger">High priority</span>}
+            {a.lastNudgedAt && !done && <span className="nudged">Checked in {nudgedLabel(a.lastNudgedAt)}</span>}
           </span>
         </button>
         <span className="chevron" aria-hidden>

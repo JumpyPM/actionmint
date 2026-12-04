@@ -2,7 +2,8 @@ import { useState } from "react";
 import { exportBackup, readBackup } from "../lib/export";
 import { redirectUri } from "../lib/outlook";
 import { BUILT_IN_MS_CLIENT_ID } from "../config";
-import { AppData, Settings } from "../lib/types";
+import { AppData, Settings, TeamMember } from "../lib/types";
+import { uid } from "../lib/storage";
 
 interface Props {
   settings: Settings;
@@ -15,6 +16,11 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
   const [showKey, setShowKey] = useState(false);
   const [msg, setMsg] = useState("");
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings({ ...settings, [k]: v });
+  const setMember = (id: string, p: Partial<TeamMember>) =>
+    set(
+      "teamMembers",
+      settings.teamMembers.map((m) => (m.id === id ? { ...m, ...p } : m)),
+    );
 
   return (
     <section className="page narrow">
@@ -157,12 +163,59 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
         </div>
       </div>
 
-      <div className="card">
-        <h2>Team members</h2>
-        <label className="field">
-          <span>One per line, so Claude can match first names and nicknames to the right person</span>
-          <textarea rows={4} value={settings.team} onChange={(e) => set("team", e.target.value)} />
-        </label>
+      <div className="card" id="team">
+        <h2>Team</h2>
+        <p className="muted small">
+          Used to match first names in notes to the right person, and to address check-in emails. Emails you type on a
+          check-in are saved here automatically.
+        </p>
+        {settings.teamMembers.length > 0 && (
+          <div className="team-table">
+            <div className="team-row team-header" aria-hidden>
+              <span>Name</span>
+              <span>Email</span>
+              <span>Role</span>
+              <span />
+            </div>
+            {settings.teamMembers.map((m) => (
+              <div key={m.id} className="team-row">
+                <input
+                  aria-label="Name"
+                  placeholder="Full name"
+                  value={m.name}
+                  onChange={(e) => setMember(m.id, { name: e.target.value })}
+                />
+                <input
+                  aria-label="Email"
+                  type="email"
+                  placeholder="name@company.com"
+                  value={m.email}
+                  onChange={(e) => setMember(m.id, { email: e.target.value.trim() })}
+                />
+                <input
+                  aria-label="Role"
+                  placeholder="Role (optional)"
+                  value={m.role}
+                  onChange={(e) => setMember(m.id, { role: e.target.value })}
+                />
+                <button
+                  className="icon-btn"
+                  aria-label={`Remove ${m.name || "member"}`}
+                  title="Remove"
+                  onClick={() => set("teamMembers", settings.teamMembers.filter((x) => x.id !== m.id))}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <button
+          className="btn quiet add-member"
+          onClick={() => set("teamMembers", [...settings.teamMembers, { id: uid(), name: "", email: "", role: "" }])}
+        >
+          + Add person
+        </button>
       </div>
 
       <div className="card">

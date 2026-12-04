@@ -161,8 +161,9 @@ export async function extractMeeting(
   if (input.hintTitle) parts.push(`Meeting title (from calendar): ${input.hintTitle}`);
   if (input.hintDate) parts.push(`Meeting date (from calendar): ${input.hintDate}`);
   if (input.hintAttendees?.length) parts.push(`Invited attendees: ${input.hintAttendees.join(", ")}`);
-  const team = settings.team.split("\n").map((s) => s.trim()).filter(Boolean);
-  if (team.length) parts.push(`Known team members:\n${team.map((t) => `- ${t}`).join("\n")}`);
+  const team = settings.teamMembers.filter((m) => m.name.trim());
+  if (team.length)
+    parts.push(`Known team members:\n${team.map((t) => `- ${t.name}${t.role ? ` (${t.role})` : ""}`).join("\n")}`);
   if (openActions.length) {
     const list = openActions
       .slice(0, 200)
@@ -198,4 +199,94 @@ Use plain text (no markdown symbols other than "-" bullets). Do not invent anyth
   const ctx = programContext(settings);
   const user = `Tone: ${tone}\nSender (sign off with name, and role/team on the next line if given): ${sender || "(not given)"}${ctx ? `\n\n${ctx}` : ""}\n\nMeeting record (JSON):\n${JSON.stringify(record, null, 2)}`;
   return runStructured(settings, FollowUpSchema, system, user);
+}
+
+// ---------- Follow-through check-ins ----------
+
+const CheckInSchema = z.object({
+  overview: z.string().describe("2-4 sentences for the program manager: where follow-through stands and what needs attention first"),
+  at_risk: z.array(
+    z.object({
+      action_id: z.string(),
+      level: z.enum(["high", "medium"]),
+      reason: z.string().describe("One short sentence on why this is likely to slip or is already a problem"),
+    }),
+  ),
+  owner_emails: z.array(
+    z.object({
+      owner: z.string().describe("The owner's name exactly as written in the action list"),
+      action_ids: z.array(z.string()).describe("Ids of the actions this email covers"),
+      subject: z.string(),
+      body: z.string().describe("Plain-text email body"),
+    }),
+  ),
+  unblock_emails: z.array(
+    z.object({
+      action_id: z.string(),
+      recipient: z.string().describe("Name of the person best placed to remove the blocker, from the team list or the sponsor"),
+      why_them: z.string().describe("One short sentence on why this person can help"),
+      subject: z.string(),
+      body: z.string(),
+    }),
+  ),
+});
+export type CheckIns = z.infer<typeof CheckInSchema>;
+
+const CHECKIN_SYSTEM = `You help a program manager follow through on action items agreed in meetings.
+
+You get the open action items, with meeting context, the team directory and today's date. Do three things:
+
+1. at_risk: flag actions that are overdue, blocked, or likely to slip. Signals: due soon with status still "open"; vague tasks; no owner; an owner carrying many urgent items; links to risks raised in meetings; notes showing repeated delays. Give a concrete reason. Do not flag everything: only what deserves attention.
+
+2. owner_emails: one short check-in email per owner whose actions need attention (overdue, due within 7 days, blocked, or flagged at risk). Skip owners with nothing that needs attention, and skip "Unassigned".
+   - Address them by first name. Be warm, specific and brief; firmer if something is overdue.
+   - List each relevant task on its own numbered line with its due date, and one phrase of context on why it matters (what it unblocks, the milestone it feeds) when the record supports it.
+   - Ask them to reply with the task number and one of: done, on track, or stuck (with what they need).
+   - Sign off as the program manager.
+   - If you need to say a date, use a form like "Fri 12 Dec".
+
+3. unblock_emails: for blocked actions, and only when the notes or meeting context make clear who could remove the blocker (a team member, or the sponsor for decisions, budget or escalation), draft a short, polite email to that person explaining what is blocked, the impact, and the specific help needed. Do not email the owner here; they get the check-in.
+
+Rules: use only facts in the provided records; never invent commitments, dates or blockers. Plain text, "-" or numbered lines only, no markdown. Use action ids exactly as given.`;
+
+export async function prepareCheckIns(
+  settings: Settings,
+  actions: ActionItem[],
+  meetings: Meeting[],
+  onProgress?: (chars: number) => void,
+): Promise<CheckIns> {
+  const open = actions.filter((a) => a.status !== "done");
+  if (!open.length) throw new ClaudeError("There are no open actions to check in on.");
+  const meetingById = new Map(meetings.map((m) => [m.id, m]));
+  const records = open.slice(0, 300).map((a) => {
+    const m = meetingById.get(a.meetingId);
+    return {
+      id: a.id,
+      task: a.task,
+      owner: a.owner ?? "Unassigned",
+      due: a.dueDate,
+      status: a.status,
+      priority: a.priority,
+      notes: a.notes || undefined,
+      quote_from_meeting: a.sourceQuote || undefined,
+      meeting: m ? `${m.title}${m.date ? ` (${m.date})` : ""}` : undefined,
+      last_nudged: a.lastNudgedAt?.slice(0, 10),
+    };
+  });
+  const relevantMeetings = [...new Set(open.map((a) => a.meetingId))]
+    .map((id) => meetingById.get(id))
+    .filter((m): m is Meeting => !!m)
+    .map((m) => ({ title: m.title, date: m.date, risks: m.risks, open_questions: m.openQuestions }));
+  const directory = settings.teamMembers
+    .filter((m) => m.name.trim())
+    .map((m) => `- ${m.name}${m.role ? ` (${m.role})` : ""}`);
+
+  const parts = [`Today's date: ${new Date().toISOString().slice(0, 10)}`];
+  const ctx = programContext(settings);
+  if (ctx) parts.push(ctx);
+  parts.push(`Program manager signing the emails: ${[settings.myName, settings.myRole].filter(Boolean).join(", ") || "(name not given)"}`);
+  if (directory.length) parts.push(`Team directory:\n${directory.join("\n")}`);
+  parts.push(`Open action items (JSON):\n${JSON.stringify(records, null, 2)}`);
+  parts.push(`Risks and open questions from the related meetings (JSON):\n${JSON.stringify(relevantMeetings, null, 2)}`);
+  return runStructured(settings, CheckInSchema, CHECKIN_SYSTEM, parts.join("\n\n"), onProgress);
 }

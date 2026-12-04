@@ -40,6 +40,11 @@ export function HelpPanel({ goSettings }: Props) {
             Track progress under <strong>Actions</strong>, and open a meeting under <strong>Meetings</strong> to draft the
             follow-up email.
           </li>
+          <li>
+            Add your team's names and emails under <strong>Settings → Team</strong>, then use <strong>Check-ins</strong>{" "}
+            to have Claude draft a short check-in for each person with open work. You review every email; nothing is sent
+            until you click Send and confirm.
+          </li>
         </ol>
       </section>
 
@@ -108,7 +113,8 @@ export function HelpPanel({ goSettings }: Props) {
           </li>
           <li>
             Outlook permissions are requested only when needed: your calendar at sign-in, your mail on your first email
-            search, and drafts the first time you save one. ActionMint never sends email.
+            search, drafts the first time you save one, and sending the first time you confirm Send on Check-ins. ActionMint only
+            sends check-ins you review and confirm.
           </li>
           <li>
             Don't use it with confidential work or client information unless your organisation's policies allow it.

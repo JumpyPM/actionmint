@@ -15,6 +15,7 @@ You review and edit everything before it's saved. Then you:
 - **Track actions** across all your meetings, grouped by when they're due (Overdue, Next 7 days, Later), and tick them off as they're done
 - **See your program at a glance**: a banner with your company, team, program goal, sponsor, status (on track / at risk / off track), countdowns to the target date and next milestone, and open, overdue and blocked counts
 - **Follow up**: download minutes, or have Claude draft the follow-up email and save it straight to your Outlook Drafts
+- **Check in with your team**: add names and emails under *Settings → Team*, then open **Check-ins**. Claude reviews every open action, flags what's at risk and why, and drafts one short, tailored check-in per owner (plus an "unblock" request to whoever can help with a blocked item). You edit them, then copy, open in your mail app, save as Outlook drafts, or send after confirming. Actions show when each owner was last checked in.
 
 The program details you enter are also given to Claude as background, so extractions and emails fit your context. Light and dark modes are included.
 
@@ -86,7 +87,7 @@ Outlook access uses Microsoft Graph with sign-in in the browser (MSAL). The host
 2. **Name:** ActionMint. **Supported account types:** pick "Accounts in any organizational directory and personal Microsoft accounts", or only your organization's.
 3. **Redirect URI:** platform **Single-page application (SPA)**, value = the URL shown in ActionMint's *Settings → Outlook → Use your own Microsoft app instead → Redirect URI*. Examples: `http://localhost:5173/` for dev, or `https://<your-user>.github.io/<repo-name>/` once deployed. You can add both.
 4. Click **Register**, copy the **Application (client) ID**, and paste it into ActionMint's Settings.
-5. You don't need to add API permissions in advance. ActionMint requests *delegated* permissions only when a feature needs them: `User.Read` and `Calendars.Read` at sign-in, `Mail.Read` on the first email search, and `Mail.ReadWrite` the first time you save a draft (nothing is ever sent). Some organisations require an admin to approve them.
+5. You don't need to add API permissions in advance. ActionMint requests *delegated* permissions only when a feature needs them: `User.Read` and `Calendars.Read` at sign-in, `Mail.Read` on the first email search, `Mail.ReadWrite` the first time you save a draft, and `Mail.Send` only the first time you confirm **Send** on the Check-ins page. Some organisations require an admin to approve them.
 
 If your organization only allows single-tenant apps, set *Authority* in Settings to `https://login.microsoftonline.com/<your-tenant-id>`.
 
@@ -105,8 +106,9 @@ What it reads:
   - **Signing in:** read your profile and calendar (`User.Read`, `Calendars.Read`).
   - **First email search:** read your mail (`Mail.Read`).
   - **First "Save as Outlook draft":** create drafts (`Mail.ReadWrite`).
+  - **First "Send" on Check-ins:** send mail as you (`Mail.Send`).
 
-  ActionMint never sends email. Only the single meeting or email you select is sent to Claude. Your Microsoft sign-in token stays in your browser.
+  ActionMint only sends the check-in emails you review and confirm, from your own account. It never sends anything on its own or in the background. Your team directory (names, emails, roles) is stored in your browser and sent to Claude as context when you prepare check-ins. Only the single meeting or email you select is sent to Claude. Your Microsoft sign-in token stays in your browser.
 - **Work and client data.** Do not use ActionMint with confidential employer or client information unless your organisation's policies on AI tools and data handling allow it. Many organisations require an administrator to approve apps that read mail, and the approval request is visible to your IT team. Check with them first.
 - **Who publishes the sign-in.** On the hosted app, Microsoft sign-in goes through this deployment's app registration, so Microsoft shows it as the app you are granting access to. The app ID in `src/config.ts` is a public identifier, not a secret, and gives no one else access to your data. You can use your own registration instead (see "Connect Outlook").
 - **Removing access.** Delete your data with *Settings → Clear all data*. Revoke Outlook access at [myapps.microsoft.com](https://myapps.microsoft.com) for work accounts, or [account.live.com/consent/Manage](https://account.live.com/consent/Manage) for personal accounts. Delete your API key in the Claude Console.
@@ -122,11 +124,11 @@ What it reads:
 src/
   config.ts            Built-in Microsoft app ID for this deployment
   lib/claude.ts        Claude prompts, schemas (Zod), program context and API calls
-  lib/outlook.ts       Microsoft sign-in and Graph calls (events, mail search, drafts)
+  lib/outlook.ts       Microsoft sign-in and Graph calls (events, mail search, drafts, send)
   lib/storage.ts       localStorage persistence
   lib/dates.ts         Friendly dates and countdowns
   lib/export.ts        CSV, Markdown minutes, JSON backup
-  components/          New meeting, Review, Actions, Program banner, Meetings, Follow-up, Settings
+  components/          New meeting, Review, Actions, Check-ins, Program banner, Meetings, Follow-up, Settings
 ```
 
 ## Ideas for next versions
@@ -134,7 +136,7 @@ src/
 - Weekly status report generated from the week's meetings and action changes
 - Several programs with a switcher, and a full milestones list
 - A combined RAID log across all meetings
-- Reminder emails to owners of overdue actions
+- Read replies to check-ins and let Claude propose status updates
 - Jira / Asana / Planner export
 - Shared team workspace (needs a backend)
 
