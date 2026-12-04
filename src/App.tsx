@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadData, loadSettings, resetDemo, saveData, saveSettings, today } from "./lib/storage";
 import { getMode, hasOwnData, switchMode } from "./lib/mode";
 import { Landing } from "./components/Landing";
-import { ActionItem, AppData, RaiddEntry, Settings, StatusReport, TimeReview } from "./lib/types";
+import { ActionItem, AppData, Deliverable, RaiddEntry, Settings, StatusReport, TimeReview } from "./lib/types";
 import { ReportsPanel } from "./components/ReportsPanel";
 import { SaveBundle } from "./components/ReviewPanel";
 import { RaiddPanel } from "./components/RaiddPanel";
@@ -103,7 +103,23 @@ function Workspace({ demo, onAbout }: { demo: boolean; onAbout: () => void }) {
       }),
     }));
 
-  const deleteAction = (id: string) => setData((d) => ({ ...d, actions: d.actions.filter((a) => a.id !== id) }));
+  const deleteAction = (id: string) =>
+    setData((d) => ({
+      ...d,
+      actions: d.actions.filter((a) => a.id !== id).map((a) => (a.dependsOn?.includes(id) ? { ...a, dependsOn: a.dependsOn.filter((x) => x !== id) } : a)),
+    }));
+  const addAction = (a: ActionItem) => setData((d) => ({ ...d, actions: [a, ...d.actions] }));
+  const saveDeliverable = (x: Deliverable) =>
+    setData((d) => ({
+      ...d,
+      deliverables: d.deliverables.some((y) => y.id === x.id) ? d.deliverables.map((y) => (y.id === x.id ? x : y)) : [...d.deliverables, x],
+    }));
+  const deleteDeliverable = (id: string) =>
+    setData((d) => ({
+      ...d,
+      deliverables: d.deliverables.filter((x) => x.id !== id),
+      actions: d.actions.map((a) => (a.deliverableId === id ? { ...a, deliverableId: null } : a)),
+    }));
 
   const upsertRaidd = (entry: RaiddEntry) =>
     setData((d) => ({
@@ -243,6 +259,11 @@ function Workspace({ demo, onAbout }: { demo: boolean; onAbout: () => void }) {
           <ActionsPanel
             actions={data.actions}
             meetings={data.meetings}
+            deliverables={data.deliverables}
+            team={settings.teamMembers}
+            onAdd={addAction}
+            onSaveDeliverable={saveDeliverable}
+            onDeleteDeliverable={deleteDeliverable}
             onUpdate={updateAction}
             onDelete={deleteAction}
             onOpenMeeting={(id) => {

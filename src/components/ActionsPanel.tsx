@@ -1,14 +1,22 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { daysFromToday, dueLabel, formatDate } from "../lib/dates";
 import { exportActionsCsv } from "../lib/export";
-import { ActionItem, ActionStatus, Meeting, Priority } from "../lib/types";
+import { duration, waitingOn, wouldLoop } from "../lib/plan";
+import { uid } from "../lib/storage";
+import { ActionItem, ActionStatus, Deliverable, Meeting, Priority, TeamMember } from "../lib/types";
+import { DeliverablesPanel } from "./DeliverablesPanel";
 
 interface Props {
   actions: ActionItem[];
   meetings: Meeting[];
+  deliverables: Deliverable[];
+  team: TeamMember[];
+  onAdd: (a: ActionItem) => void;
   onUpdate: (id: string, patch: Partial<ActionItem>) => void;
   onDelete: (id: string) => void;
   onOpenMeeting: (id: string) => void;
+  onSaveDeliverable: (d: Deliverable) => void;
+  onDeleteDeliverable: (id: string) => void;
 }
 
 type View = "open" | "overdue" | "week" | "blocked" | "done";
@@ -40,12 +48,86 @@ function group(a: ActionItem): string {
 }
 const GROUP_ORDER = ["Overdue", "Next 7 days", "Later", "No due date", "Done"];
 
-export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeeting }: Props) {
+export function ActionsPanel(props: Props) {
+  const { actions, meetings, deliverables, team, onAdd, onUpdate, onDelete, onOpenMeeting, onSaveDeliverable, onDeleteDeliverable } = props;
+  const [mode, setMode] = useState<"list" | "deliverables">("list");
   const [view, setView] = useState<View>("open");
   const [owner, setOwner] = useState("");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState<{ deliverableId: string | null } | null>(null);
+  const [scrollTo, setScrollTo] = useState<string | null>(null);
   const meetingById = useMemo(() => new Map(meetings.map((m) => [m.id, m])), [meetings]);
+  const deliverableById = useMemo(() => new Map(deliverables.map((d) => [d.id, d])), [deliverables]);
+
+  useEffect(() => {
+    if (!scrollTo) return;
+    document.getElementById(`action-${scrollTo}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setScrollTo(null);
+  }, [scrollTo]);
+
+  const openAction = (id: string) => {
+    const a = actions.find((x) => x.id === id);
+    if (!a) return;
+    setMode("list");
+    setOwner("");
+    setQ("");
+    setView(a.status === "done" ? "done" : "open");
+    setEditing(id);
+    setScrollTo(id);
+  };
+
+  const modeSwitch = (
+    <div className="segmented" role="radiogroup" aria-label="Show">
+      <button role="radio" aria-checked={mode === "list"} className={mode === "list" ? "on" : ""} onClick={() => setMode("list")}>
+        Action list
+      </button>
+      <button role="radio" aria-checked={mode === "deliverables"} className={mode === "deliverables" ? "on" : ""} onClick={() => setMode("deliverables")}>
+        Deliverables &amp; critical path
+      </button>
+    </div>
+  );
+
+  const addForm = adding && (
+    <NewActionForm
+      key={adding.deliverableId ?? "none"}
+      actions={actions}
+      deliverables={deliverables}
+      team={team}
+      deliverableId={adding.deliverableId}
+      onCancel={() => setAdding(null)}
+      onAdd={(a) => {
+        onAdd(a);
+        setAdding(null);
+        if (mode === "list") {
+          setView("open");
+          setScrollTo(a.id);
+        }
+      }}
+    />
+  );
+
+  if (mode === "deliverables")
+    return (
+      <section className="page">
+        <header className="page-head">
+          <div>
+            <h1>Actions</h1>
+          </div>
+          {modeSwitch}
+        </header>
+        {addForm}
+        <DeliverablesPanel
+          deliverables={deliverables}
+          actions={actions}
+          team={team}
+          onSave={onSaveDeliverable}
+          onDelete={onDeleteDeliverable}
+          onAddAction={(id) => setAdding({ deliverableId: id })}
+          onOpenAction={openAction}
+        />
+      </section>
+    );
 
   const counts: Record<View, number> = {
     open: actions.filter(isOpen).length,
@@ -62,10 +144,7 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
     { id: "done", label: "Done" },
   ];
 
-  const owners = useMemo(
-    () => [...new Set(actions.map((a) => a.owner ?? "Unassigned"))].sort((a, b) => a.localeCompare(b)),
-    [actions],
-  );
+  const owners = [...new Set(actions.map((a) => a.owner ?? "Unassigned"))].sort((a, b) => a.localeCompare(b));
 
   const rows = actions
     .filter((a) => {
@@ -93,10 +172,14 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
         <div>
           <h1>Actions</h1>
         </div>
-        <button className="btn quiet" disabled={!rows.length} onClick={() => exportActionsCsv(rows, meetings)}>
-          Export CSV
-        </button>
+        <div className="row wrap">
+          {modeSwitch}
+          <button className="btn primary" onClick={() => setAdding({ deliverableId: null })}>
+            + Add action
+          </button>
+        </div>
       </header>
+      {addForm}
 
       <div className="toolbar">
         <div className="pills" role="tablist">
@@ -121,11 +204,14 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
               <option key={o}>{o}</option>
             ))}
           </select>
+          <button className="btn quiet small" disabled={!rows.length} onClick={() => exportActionsCsv(rows, meetings)}>
+            Export CSV
+          </button>
         </div>
       </div>
 
       {actions.length === 0 ? (
-        <div className="empty">No actions yet. Add one under Meetings → New meeting to get started.</div>
+        <div className="empty">No actions yet. Use + Add action, or capture a meeting under Meetings → New meeting.</div>
       ) : rows.length === 0 ? (
         <div className="empty">Nothing here.</div>
       ) : (
@@ -141,6 +227,10 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
                 <ActionRow
                   key={a.id}
                   a={a}
+                  all={actions}
+                  deliverable={a.deliverableId ? deliverableById.get(a.deliverableId) : undefined}
+                  deliverables={deliverables}
+                  onOpenAction={openAction}
                   meeting={meetingById.get(a.meetingId)}
                   open={editing === a.id}
                   onToggle={() => setEditing(editing === a.id ? null : a.id)}
@@ -164,6 +254,10 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
 
 function ActionRow({
   a,
+  all,
+  deliverable,
+  deliverables,
+  onOpenAction,
   meeting,
   open,
   onToggle,
@@ -172,6 +266,10 @@ function ActionRow({
   onOpenMeeting,
 }: {
   a: ActionItem;
+  all: ActionItem[];
+  deliverable: Deliverable | undefined;
+  deliverables: Deliverable[];
+  onOpenAction: (id: string) => void;
   meeting: Meeting | undefined;
   open: boolean;
   onToggle: () => void;
@@ -181,8 +279,9 @@ function ActionRow({
 }) {
   const done = a.status === "done";
   const overdue = isOverdue(a);
+  const waits = done ? [] : waitingOn(a, all);
   return (
-    <li className={`task ${done ? "is-done" : ""} ${open ? "is-open" : ""}`}>
+    <li id={`action-${a.id}`} className={`task ${done ? "is-done" : ""} ${open ? "is-open" : ""}`}>
       <div className="task-main">
         <button
           className={`tick ${done ? "on" : ""}`}
@@ -199,6 +298,16 @@ function ActionRow({
             {a.status === "blocked" && <span className="tag tag-danger">Blocked</span>}
             {a.priority === "high" && !done && <span className="tag tag-danger">High priority</span>}
             {a.lastNudgedAt && !done && <span className="nudged">Checked in {nudgedLabel(a.lastNudgedAt)}</span>}
+            {deliverable && (
+              <span className="tag tag-deliv" title="Deliverable">
+                ◆ {deliverable.title}
+              </span>
+            )}
+            {waits.length > 0 && (
+              <span className="tag tag-wait" title={`Waiting on: ${waits.map((w) => w.task).join("; ")}`}>
+                ⧗ Waiting on {waits.length}
+              </span>
+            )}
           </span>
         </button>
         <span className="chevron" aria-hidden>
@@ -240,6 +349,24 @@ function ActionRow({
               </select>
             </label>
           </div>
+          <div className="field-row">
+            <label className="field">
+              <span>Deliverable</span>
+              <select value={a.deliverableId ?? ""} onChange={(e) => onUpdate({ deliverableId: e.target.value || null })}>
+                <option value="">None</option>
+                {deliverables.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Estimate (days of work)</span>
+              <input type="number" min={1} max={365} value={duration(a)} onChange={(e) => onUpdate({ durationDays: Math.max(1, Number(e.target.value) || 1) })} />
+            </label>
+          </div>
+          <DependsOn a={a} all={all} onChange={(dependsOn) => onUpdate({ dependsOn })} onOpenAction={onOpenAction} />
           <label className="field">
             <span>Notes</span>
             <textarea rows={2} value={a.notes} onChange={(e) => onUpdate({ notes: e.target.value })} />
@@ -261,5 +388,152 @@ function ActionRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** The actions this one waits on, with a picker that refuses loops. */
+function DependsOn({ a, all, onChange, onOpenAction }: { a: ActionItem; all: ActionItem[]; onChange: (ids: string[]) => void; onOpenAction?: (id: string) => void }) {
+  const deps = (a.dependsOn ?? []).map((id) => all.find((x) => x.id === id)).filter((x): x is ActionItem => !!x);
+  const options = all.filter((x) => x.id !== a.id && !deps.some((d) => d.id === x.id) && !wouldLoop(all, a.id, x.id));
+  return (
+    <div className="field">
+      <span>Waits on</span>
+      <div className="dep-list">
+        {deps.length === 0 && <span className="muted small">Nothing: it can start any time.</span>}
+        {deps.map((d) => (
+          <span key={d.id} className={`dep-chip ${d.status === "done" ? "is-done" : ""}`}>
+            {d.status === "done" ? "✓ " : ""}
+            {onOpenAction ? (
+              <button type="button" className="link" onClick={() => onOpenAction(d.id)}>
+                {d.task}
+              </button>
+            ) : (
+              d.task
+            )}
+            <button type="button" className="icon-btn" aria-label={`Stop waiting on ${d.task}`} onClick={() => onChange((a.dependsOn ?? []).filter((x) => x !== d.id))}>
+              ✕
+            </button>
+          </span>
+        ))}
+        {options.length > 0 && (
+          <select
+            aria-label="Add an action it waits on"
+            value=""
+            onChange={(e) => e.target.value && onChange([...(a.dependsOn ?? []), e.target.value])}
+          >
+            <option value="">+ Waits on…</option>
+            {options
+              .sort((x, y) => Number(x.status === "done") - Number(y.status === "done") || x.task.localeCompare(y.task))
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.status === "done" ? "✓ " : ""}
+                  {x.task.length > 70 ? x.task.slice(0, 69) + "…" : x.task}
+                </option>
+              ))}
+          </select>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NewActionForm({
+  actions,
+  deliverables,
+  team,
+  deliverableId,
+  onAdd,
+  onCancel,
+}: {
+  actions: ActionItem[];
+  deliverables: Deliverable[];
+  team: TeamMember[];
+  deliverableId: string | null;
+  onAdd: (a: ActionItem) => void;
+  onCancel: () => void;
+}) {
+  const [a, setA] = useState<ActionItem>(() => {
+    const now = new Date().toISOString();
+    return {
+      id: uid(),
+      meetingId: "",
+      task: "",
+      owner: null,
+      dueDate: null,
+      priority: "medium",
+      status: "open",
+      sourceQuote: "",
+      notes: "",
+      deliverableId,
+      dependsOn: [],
+      durationDays: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+  const set = (p: Partial<ActionItem>) => setA((x) => ({ ...x, ...p }));
+  return (
+    <form
+      className="card new-action"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (a.task.trim()) onAdd({ ...a, task: a.task.trim() });
+      }}
+    >
+      <h2>New action</h2>
+      <label className="field">
+        <span>Task</span>
+        <input autoFocus value={a.task} onChange={(e) => set({ task: e.target.value })} placeholder="Start with a verb, e.g. Book the deep clean of the old office" />
+      </label>
+      <div className="field-row">
+        <label className="field">
+          <span>Owner</span>
+          <input list="team-names-actions" value={a.owner ?? ""} placeholder="Unassigned" onChange={(e) => set({ owner: e.target.value || null })} />
+        </label>
+        <label className="field">
+          <span>Due</span>
+          <input type="date" value={a.dueDate ?? ""} onChange={(e) => set({ dueDate: e.target.value || null })} />
+        </label>
+        <label className="field">
+          <span>Priority</span>
+          <select value={a.priority} onChange={(e) => set({ priority: e.target.value as Priority })}>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field">
+          <span>Deliverable</span>
+          <select value={a.deliverableId ?? ""} onChange={(e) => set({ deliverableId: e.target.value || null })}>
+            <option value="">None</option>
+            {deliverables.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Estimate (days of work)</span>
+          <input type="number" min={1} max={365} value={duration(a)} onChange={(e) => set({ durationDays: Math.max(1, Number(e.target.value) || 1) })} />
+        </label>
+      </div>
+      <DependsOn a={a} all={[...actions, a]} onChange={(dependsOn) => set({ dependsOn })} />
+      <datalist id="team-names-actions">
+        {team.map((m) => (
+          <option key={m.id} value={m.name} />
+        ))}
+      </datalist>
+      <div className="row end">
+        <button type="button" className="btn quiet" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn primary" disabled={!a.task.trim()}>
+          Add action
+        </button>
+      </div>
+    </form>
   );
 }

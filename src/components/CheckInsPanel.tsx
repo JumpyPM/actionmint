@@ -18,7 +18,7 @@ interface Props {
 
 interface Draft {
   key: string;
-  kind: "owner" | "unblock";
+  kind: "owner" | "unblock" | "own";
   name: string;
   why?: string;
   to: string;
@@ -38,6 +38,7 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [signedIn, setSignedIn] = useState(false);
   const [sending, setSending] = useState(false);
+  const [writing, setWriting] = useState(false);
 
   const open = actions.filter((a) => a.status !== "done");
   const needsAttention = open.filter(
@@ -61,7 +62,8 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
       const r = await prepareCheckIns(settings, actions, meetings, raidd, setProgress);
       setResult(r);
       const valid = new Set(open.map((a) => a.id));
-      setDrafts([
+      setDrafts((prev) => [
+        ...prev.filter((d) => d.kind === "own"),
         ...r.owner_emails.map((e) => ({
           key: uid(),
           kind: "owner" as const,
@@ -152,6 +154,24 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
         </div>
       </header>
 
+      <div className="row end own-row">
+        <button className="btn" onClick={() => setWriting(true)} disabled={writing}>
+          ✎ Write my own check-in
+        </button>
+      </div>
+
+      {writing && (
+        <OwnCheckIn
+          settings={settings}
+          open={open}
+          onCancel={() => setWriting(false)}
+          onAdd={(d) => {
+            setDrafts((ds) => [{ ...d, key: uid(), kind: "own", include: true, state: "idle" }, ...ds]);
+            setWriting(false);
+          }}
+        />
+      )}
+
       {!result && (
         <div className="card checkin-start">
           <p>
@@ -191,11 +211,11 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
 
       {error && <div className="callout error">{error}</div>}
 
-      {result && (
+      {(result || drafts.length > 0) && (
         <>
-          <p className="summary">{result.overview}</p>
+          {result && <p className="summary">{result.overview}</p>}
 
-          {result.at_risk.length > 0 && (
+          {result && result.at_risk.length > 0 && (
             <section className="block">
               <h2>
                 Needs attention <span className="muted">{result.at_risk.length}</span>
@@ -236,7 +256,7 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
                         onChange={(e) => patch(d.key, { include: e.target.checked })}
                       />
                       <strong>{d.name}</strong>
-                      <span className="tag">{d.kind === "owner" ? "Check-in" : "Unblock request"}</span>
+                      <span className={d.kind === "own" ? "tag tag-own" : "tag"}>{d.kind === "owner" ? "Check-in" : d.kind === "own" ? "Written by you" : "Unblock request"}</span>
                     </label>
                     <span className={`email-state s-${d.state}`}>
                       {d.state === "sent" && (isDemo() ? "Sent (demo: nothing really sent)" : "Sent")}
@@ -297,9 +317,11 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
                 {selected.length > sendable.length && ` · ${selected.length - sendable.length} missing an email address`}
               </span>
               <div className="row wrap">
-                <button className="btn quiet" disabled={busy || sending} onClick={prepare}>
-                  Regenerate
-                </button>
+                {result && (
+                  <button className="btn quiet" disabled={busy || sending} onClick={prepare}>
+                    Regenerate
+                  </button>
+                )}
                 {!msClientId(settings) ? null : !signedIn ? (
                   <button
                     className="btn"
@@ -330,5 +352,126 @@ export function CheckInsPanel({ settings, setSettings, actions, meetings, raidd,
         </>
       )}
     </section>
+  );
+}
+
+/** A check-in you write yourself: pick the person and (optionally) their actions; the message starts from a short template. */
+function OwnCheckIn({
+  settings,
+  open,
+  onAdd,
+  onCancel,
+}: {
+  settings: Settings;
+  open: ActionItem[];
+  onAdd: (d: Pick<Draft, "name" | "to" | "subject" | "body" | "actionIds">) => void;
+  onCancel: () => void;
+}) {
+  const people = [...new Set([...settings.teamMembers.map((m) => m.name), ...open.map((a) => a.owner).filter((o): o is string => !!o)])].filter(Boolean).sort();
+  const [name, setName] = useState(people[0] ?? "");
+  const theirs = open.filter((a) => a.owner && findMember(settings.teamMembers, a.owner)?.name === (findMember(settings.teamMembers, name)?.name ?? name));
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [subject, setSubject] = useState("Quick check-in");
+  const [body, setBody] = useState("");
+  const [touched, setTouched] = useState(false);
+
+  const template = (who: string, ids: Set<string>) => {
+    const first = who.split(" ")[0] || "there";
+    const list = open.filter((a) => ids.has(a.id));
+    return [
+      `Hi ${first},`,
+      "",
+      list.length ? "Checking in on these:" : "Just checking in on how things are going.",
+      ...list.map((a, i) => `${i + 1}. ${a.task} (${dueLabel(a.dueDate).toLowerCase()})`),
+      ...(list.length ? ["", "How are they going? Anything I can help unblock?"] : []),
+      "",
+      "Thanks,",
+      settings.myName || "",
+    ].join("\n");
+  };
+  const shown = touched ? body : template(name, picked);
+
+  return (
+    <form
+      className="card own-checkin"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        onAdd({ name: name.trim(), to: findMember(settings.teamMembers, name)?.email ?? "", subject, body: shown, actionIds: [...picked] });
+      }}
+    >
+      <h2>Your own check-in</h2>
+      <div className="field-row">
+        <label className="field">
+          <span>To</span>
+          <input
+            list="own-checkin-people"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setPicked(new Set());
+            }}
+            placeholder="Name"
+          />
+          <datalist id="own-checkin-people">
+            {people.map((p) => (
+              <option key={p} value={p} />
+            ))}
+          </datalist>
+        </label>
+        <label className="field">
+          <span>Subject</span>
+          <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </label>
+      </div>
+      {theirs.length > 0 && (
+        <div className="field">
+          <span>About which of their actions? (optional)</span>
+          <ul className="pick-actions">
+            {theirs.map((a) => (
+              <li key={a.id}>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={picked.has(a.id)}
+                    onChange={(e) => {
+                      const n = new Set(picked);
+                      if (e.target.checked) n.add(a.id);
+                      else n.delete(a.id);
+                      setPicked(n);
+                    }}
+                  />
+                  {a.task} <span className="muted small">· {dueLabel(a.dueDate)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <label className="field">
+        <span>Message</span>
+        <textarea
+          rows={Math.min(14, Math.max(6, shown.split("\n").length + 1))}
+          value={shown}
+          onChange={(e) => {
+            setTouched(true);
+            setBody(e.target.value);
+          }}
+        />
+      </label>
+      {touched && (
+        <button type="button" className="link small" onClick={() => setTouched(false)}>
+          Start again from the template
+        </button>
+      )}
+      <div className="row end">
+        <button type="button" className="btn quiet" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn primary" disabled={!name.trim() || !shown.trim()}>
+          Add to drafts
+        </button>
+      </div>
+    </form>
   );
 }

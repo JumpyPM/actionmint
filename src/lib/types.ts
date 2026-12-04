@@ -13,6 +13,9 @@ export interface ActionItem {
   notes: string;
   lastNudgedAt?: string | null; // when a check-in or unblock email about it was last drafted or sent
   completedAt?: string | null; // when it was marked done
+  deliverableId?: string | null; // the deliverable this action contributes to
+  dependsOn?: string[]; // ids of actions that must finish before this one can start
+  durationDays?: number; // estimated days of work, used for the critical path (default 1)
   createdAt: string;
   updatedAt: string;
 }
@@ -190,7 +193,26 @@ export interface TimeReview {
   createdAt: string;
 }
 
+export type DeliverableStatus = "not_started" | "in_progress" | "done";
+export const DELIVERABLE_STATUS_LABEL: Record<DeliverableStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Done",
+};
+/** Something the program has to hand over by a date. Actions are linked to it; its forecast comes from them. */
+export interface Deliverable {
+  id: string;
+  title: string;
+  description: string;
+  owner: string | null;
+  dueDate: string | null;
+  status: DeliverableStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppData {
+  deliverables: Deliverable[];
   meetings: Meeting[];
   actions: ActionItem[];
   raidd: RaiddEntry[];

@@ -6,6 +6,7 @@ import {
   AppData,
   DEFAULT_RAG_RULES,
   DEFAULT_TIME_CATEGORIES,
+  Deliverable,
   Meeting,
   parseCategories,
   RaiddEntry,
@@ -137,6 +138,10 @@ function action(
   };
 }
 
+function deliverable(id: string, title: string, description: string, owner: string, due: number, status: Deliverable["status"]): Deliverable {
+  return { id, title, description, owner, dueDate: day(due), status, createdAt: at(-21, 11), updatedAt: at(-3, 11) };
+}
+
 function entry(
   id: string,
   meetingId: string,
@@ -169,28 +174,44 @@ function entry(
 
 export function demoData(): AppData {
   const actions: ActionItem[] = [
-    action("a1", "m1", "Confirm the final floor plan with department heads", "Lena Fischer", -12, "done", "high"),
+    action("a1", "m1", "Confirm the final floor plan with department heads", "Lena Fischer", -12, "done", "high", { deliverableId: "d2", durationDays: 3 }),
     action("a2", "m1", "Escalate the fibre line install with the internet provider", "James Okafor", -3, "open", "high", {
+      deliverableId: "d1",
+      durationDays: 2,
       sourceQuote: "The provider says 4–6 weeks. That's tight against the IT cutover.",
     }),
-    action("a3", "m1", "Book the removal company for move weekend", "Lena Fischer", -9, "done", "high"),
+    action("a3", "m1", "Book the removal company for move weekend", "Lena Fischer", -9, "done", "high", { deliverableId: "d3", durationDays: 2 }),
     action("a13", "m1", "Collect equipment lists from every team", "Raj Patel", -10, "done", "medium"),
-    action("a4", "m2", "Send staff FAQ on parking and building access", "Raj Patel", 2, "in_progress", "medium"),
+    action("a4", "m2", "Send staff FAQ on parking and building access", "Raj Patel", 2, "in_progress", "medium", { deliverableId: "d3", durationDays: 2 }),
     action("a5", "m2", "Prepare revised budget forecast for the steering committee", "Maria Santos", -4, "done", "high"),
-    action("a7", "m2", "Test re-encoding of 20 existing access cards", "James Okafor", 9, "open", "high"),
-    action("a8", "m2", "Plan desk labelling and the seating map", "Raj Patel", 12, "open", "low"),
+    action("a7", "m2", "Test re-encoding of 20 existing access cards", "James Okafor", 9, "open", "high", { deliverableId: "d1", durationDays: 3 }),
+    action("a8", "m2", "Plan desk labelling and the seating map", "Raj Patel", 12, "open", "low", { deliverableId: "d2", durationDays: 3 }),
     action("a6", "m3", "Confirm the kitchen fit-out completion date", "Lena Fischer", 4, "blocked", "high", {
+      deliverableId: "d2",
+      durationDays: 2,
       notes: "Waiting on the contractor's revised schedule.",
       lastNudgedAt: at(-2, 9),
     }),
     action("a11", "m3", "Book temporary catering as a fallback", "Maria Santos", 5, "open", "medium", {
+      deliverableId: "d2",
+      dependsOn: ["a6"],
+      durationDays: 1,
       sourceQuote: "Action for Maria: book temporary catering as a fallback.",
     }),
     action("a9", "m4", "Get InfoSec to schedule the building Wi-Fi security review", "James Okafor", -1, "open", "high", {
+      deliverableId: "d1",
+      dependsOn: ["a14"],
+      durationDays: 4,
       lastNudgedAt: at(-2, 9),
     }),
-    action("a10", "m4", "Agree the move-week support rota", "Alex Morgan", 6, "open", "medium"),
-    action("a12", "m4", "Write the move-day communications plan", "Raj Patel", null, "open", "medium"),
+    action("a10", "m4", "Agree the move-week support rota", "Alex Morgan", 6, "open", "medium", { deliverableId: "d3", dependsOn: ["a12"], durationDays: 2 }),
+    action("a12", "m4", "Write the move-day communications plan", "Raj Patel", null, "open", "medium", { deliverableId: "d3", durationDays: 3 }),
+    // Added by hand (not from a meeting), to plan the critical path
+    action("a14", "", "Fibre line installed and tested by the provider", "James Okafor", 10, "open", "high", { deliverableId: "d1", dependsOn: ["a2"], durationDays: 7 }),
+    action("a15", "", "IT cutover dry run", "James Okafor", 14, "open", "high", { deliverableId: "d1", dependsOn: ["a9", "a7"], durationDays: 3 }),
+    action("a16", "", "Kitchen fit-out completed and signed off", "Lena Fischer", 22, "open", "high", { deliverableId: "d2", dependsOn: ["a6"], durationDays: 14 }),
+    action("a17", "", "Install desk labels and signage", "Raj Patel", 28, "open", "medium", { deliverableId: "d2", dependsOn: ["a8", "a16"], durationDays: 2 }),
+    action("a18", "", "Move weekend: pack, move and set up", "Alex Morgan", 36, "open", "high", { deliverableId: "d3", dependsOn: ["a15", "a17", "a10", "a4"], durationDays: 2 }),
   ];
 
   const raidd: RaiddEntry[] = [
@@ -253,7 +274,12 @@ export function demoData(): AppData {
     createdAt: at(n, 12),
   }));
 
-  return { meetings, actions, raidd, reports: demoReports(), timeReviews: [demoTimeReview()] };
+  const deliverables: Deliverable[] = [
+    deliverable("d1", "Network and IT ready for cutover", "Fibre live, Wi-Fi security-reviewed, access cards working and a successful dry run.", "James Okafor", 15, "in_progress"),
+    deliverable("d2", "Office fit-out ready", "Kitchen finished, desks labelled and the floor plan in place.", "Lena Fischer", 30, "in_progress"),
+    deliverable("d3", "Staff moved and settled", "Everyone working from Riverside, with support on hand during move week.", "Alex Morgan", 36, "not_started"),
+  ];
+  return { meetings, actions, raidd, reports: demoReports(), timeReviews: [demoTimeReview()], deliverables };
 }
 
 function demoReports(): StatusReport[] {

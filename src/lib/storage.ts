@@ -26,14 +26,15 @@ export function loadData(): AppData {
   } catch {
     /* corrupted storage: start fresh */
   }
-  return { meetings: [], actions: [], raidd: [], reports: [], timeReviews: [] };
+  return { meetings: [], actions: [], raidd: [], reports: [], timeReviews: [], deliverables: [] };
 }
 
 /** Fills in missing parts of saved data. Older versions had no RAIDD log: build one from past meetings. */
 export function normalizeData(parsed: Partial<AppData>): AppData {
   const meetings = parsed.meetings ?? [];
   const raidd = parsed.raidd ?? [...meetings].reverse().flatMap(raiddFromMeeting);
-  return { meetings, actions: parsed.actions ?? [], raidd, reports: parsed.reports ?? [], timeReviews: parsed.timeReviews ?? [] };
+  const actions = (parsed.actions ?? []).map((a) => ({ ...a, dependsOn: a.dependsOn ?? [], deliverableId: a.deliverableId ?? null }));
+  return { meetings, actions, raidd, reports: parsed.reports ?? [], timeReviews: parsed.timeReviews ?? [], deliverables: parsed.deliverables ?? [] };
 }
 
 /** RAIDD entries for the risks and decisions stored on a meeting (used to migrate older data). */

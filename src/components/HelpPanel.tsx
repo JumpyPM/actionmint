@@ -60,6 +60,20 @@ export function HelpPanel({ goSettings }: Props) {
       </section>
 
       <section className="block">
+        <h2>Deliverables and the critical path</h2>
+        <ol>
+          <li>Go to <strong>Actions → Deliverables &amp; critical path</strong> and add a deliverable with a due date.</li>
+          <li>Link actions to it: use <strong>+ Add action</strong> there, or open any action and pick its deliverable.</li>
+          <li>For each action, set an <strong>estimate in days</strong> and what it <strong>waits on</strong>. An action can only start once everything it waits on is done.</li>
+        </ol>
+        <p className="muted small">
+          ActionMint then forecasts when the deliverable will finish and highlights the <strong>critical path</strong>: the chain of actions that sets
+          that date. Shortening those actions brings the date in; actions with slack can slip by that many days without changing it. Days are calendar
+          days, counted from today.
+        </p>
+      </section>
+
+      <section className="block">
         <h2>Run meetings so nothing gets lost</h2>
         <p>
           Claude picks up actions, risks and decisions from normal conversation, but it is most reliable when someone says
