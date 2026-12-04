@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { exportBackup, readBackup } from "../lib/export";
 import { redirectUri } from "../lib/outlook";
+import { BUILT_IN_MS_CLIENT_ID } from "../config";
 import { AppData, Settings } from "../lib/types";
 
 interface Props {
@@ -79,8 +80,9 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
       <div className="card">
         <h2>Outlook / Microsoft 365 (optional)</h2>
         <p className="muted small">
-          Register a free “Single-page application” in Microsoft Entra ID, add the redirect URI below, and paste its
-          Application (client) ID here. Step-by-step instructions are in the README.
+          {BUILT_IN_MS_CLIENT_ID
+            ? "Outlook is ready to use: open Capture → From Outlook and sign in. Only fill in the fields below if you use your own Microsoft app registration."
+            : "Register a free “Single-page application” in Microsoft Entra ID, add the redirect URI below, and paste its Application (client) ID here. Step-by-step instructions are in the README."}
         </p>
         <label className="field">
           <span>Redirect URI to register</span>
@@ -89,7 +91,7 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
         <label className="field">
           <span>Application (client) ID</span>
           <input
-            placeholder="00000000-0000-0000-0000-000000000000"
+            placeholder={BUILT_IN_MS_CLIENT_ID ? `Built in: ${BUILT_IN_MS_CLIENT_ID}` : "00000000-0000-0000-0000-000000000000"}
             value={settings.msClientId}
             onChange={(e) => set("msClientId", e.target.value.trim())}
           />

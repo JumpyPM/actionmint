@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AccountInfo } from "@azure/msal-browser";
 import {
   currentAccount,
+  msClientId,
   listRecentEvents,
   OutlookEmail,
   OutlookEvent,
@@ -55,7 +56,7 @@ export function OutlookPicker({ settings, goSettings, onPick }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, mode]);
 
-  if (!settings.msClientId) {
+  if (!msClientId(settings)) {
     return (
       <div className="callout">
         To connect Outlook / Microsoft 365, add a Microsoft app (client) ID in{" "}

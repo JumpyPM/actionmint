@@ -6,6 +6,12 @@ import type { AccountInfo, PublicClientApplication } from "@azure/msal-browser";
 // MSAL is loaded on demand so people who never connect Outlook do not download it.
 const msal = () => import("@azure/msal-browser");
 import { Settings } from "./types";
+import { BUILT_IN_MS_CLIENT_ID } from "../config";
+
+/** The app ID to use: the one entered in Settings, else the one built into this deployment. */
+export function msClientId(settings: Settings): string {
+  return settings.msClientId || BUILT_IN_MS_CLIENT_ID;
+}
 
 const SCOPES = ["User.Read", "Calendars.Read", "Mail.Read", "Mail.ReadWrite"];
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -18,13 +24,13 @@ export function redirectUri(): string {
 }
 
 async function app(settings: Settings): Promise<PublicClientApplication> {
-  if (!settings.msClientId) throw new Error("Add your Microsoft app (client) ID in Settings to use Outlook.");
-  const key = `${settings.msClientId}|${settings.msAuthority}`;
+  if (!msClientId(settings)) throw new Error("Add your Microsoft app (client) ID in Settings to use Outlook.");
+  const key = `${msClientId(settings)}|${settings.msAuthority}`;
   if (!pca || pcaKey !== key) {
     const { PublicClientApplication } = await msal();
     pca = new PublicClientApplication({
       auth: {
-        clientId: settings.msClientId,
+        clientId: msClientId(settings),
         authority: settings.msAuthority || "https://login.microsoftonline.com/common",
         redirectUri: redirectUri(),
       },
@@ -38,7 +44,7 @@ async function app(settings: Settings): Promise<PublicClientApplication> {
 }
 
 export async function currentAccount(settings: Settings): Promise<AccountInfo | null> {
-  if (!settings.msClientId) return null;
+  if (!msClientId(settings)) return null;
   const a = await app(settings);
   return a.getActiveAccount() ?? a.getAllAccounts()[0] ?? null;
 }
