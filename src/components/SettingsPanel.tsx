@@ -222,7 +222,7 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
         <h2>Outlook</h2>
         <p className="muted small">
           {BUILT_IN_MS_CLIENT_ID
-            ? "Ready to use. Go to New meeting → From Outlook and sign in with your Microsoft account."
+            ? "Ready to use. Go to Meetings → New meeting → From Outlook and sign in with your Microsoft account."
             : "To connect Outlook, register a free Microsoft app and enter its ID below. The README has step-by-step instructions."}
         </p>
         <details className="advanced" open={!BUILT_IN_MS_CLIENT_ID}>

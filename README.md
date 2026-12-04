@@ -40,8 +40,8 @@ The program details you enter are also given to Claude as background, so extract
 
 1. Create an API key in the [Claude Console](https://platform.claude.com) (Settings → API keys) and paste it into ActionMint's **Settings**.
 2. Optionally, fill in **Settings → Your program** (company, team, program, target date and so on).
-3. Go to **New meeting → Use sample notes → Extract actions**, review the results, and save.
-4. To use Outlook, go to **New meeting → From Outlook → Sign in to Outlook**. On the hosted app this works with any Microsoft work or personal account, with no setup.
+3. Go to **Meetings → New meeting → Use sample notes → Extract actions**, review the results, and save.
+4. To use Outlook, go to **Meetings → New meeting → From Outlook → Sign in to Outlook**. On the hosted app this works with any Microsoft work or personal account, with no setup.
 
 ## Where your data is saved
 
@@ -72,7 +72,7 @@ npm install
 npm run dev
 ```
 
-Open the URL it prints, add your API key in **Settings**, then click **New meeting → Use sample notes → Extract actions**.
+Open the URL it prints, add your API key in **Settings**, then click **Meetings → New meeting → Use sample notes → Extract actions**.
 
 ## Publish on GitHub Pages
 

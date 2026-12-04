@@ -12,9 +12,10 @@ interface Props {
   setOpenId: (id: string | null) => void;
   onUpdateAction: (id: string, patch: Partial<ActionItem>) => void;
   onDeleteMeeting: (id: string) => void;
+  onNew: () => void;
 }
 
-export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, onUpdateAction, onDeleteMeeting }: Props) {
+export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, onUpdateAction, onDeleteMeeting, onNew }: Props) {
   const [followUp, setFollowUp] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const meeting = meetings.find((m) => m.id === openId);
@@ -30,8 +31,18 @@ export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, 
               {meetings.length} meeting{meetings.length === 1 ? "" : "s"} captured
             </p>
           </div>
+          <button className="btn primary" onClick={onNew}>
+            + New meeting
+          </button>
         </header>
-        {sorted.length === 0 && <div className="empty">No meetings captured yet.</div>}
+        {sorted.length === 0 && (
+          <div className="empty">
+            No meetings captured yet.{" "}
+            <button className="link" onClick={onNew}>
+              Add your first meeting
+            </button>
+          </div>
+        )}
         <ul className="meeting-list">
           {sorted.map((m) => {
             const mine = actions.filter((a) => a.meetingId === m.id);

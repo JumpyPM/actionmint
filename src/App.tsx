@@ -125,12 +125,11 @@ export default function App() {
     }));
 
   const tabs: { id: Tab; label: string; badge?: string }[] = [
-    { id: "capture", label: "New meeting" },
+    { id: "meetings", label: "Meetings" },
     { id: "actions", label: "Actions", badge: openCount ? String(openCount) : undefined },
     { id: "raidd", label: "RAIDD", badge: openRisks ? String(openRisks) : undefined },
     { id: "checkins", label: "Check-ins" },
     { id: "reports", label: "Reports" },
-    { id: "meetings", label: "Meetings" },
     { id: "settings", label: "Settings" },
     { id: "help", label: "Help" },
   ];
@@ -153,8 +152,8 @@ export default function App() {
             <button
               key={t.id}
               role="tab"
-              aria-selected={tab === t.id}
-              className={tab === t.id ? "tab active" : "tab"}
+              aria-selected={tab === t.id || (t.id === "meetings" && tab === "capture")}
+              className={tab === t.id || (t.id === "meetings" && tab === "capture") ? "tab active" : "tab"}
               onClick={() => setTab(t.id)}
             >
               {t.label}
@@ -181,6 +180,10 @@ export default function App() {
             raidd={data.raidd}
             onSave={addMeeting}
             goSettings={() => setTab("settings")}
+            onBack={() => {
+              setOpenMeetingId(null);
+              setTab("meetings");
+            }}
           />
         )}
         {tab === "actions" && (
@@ -242,6 +245,7 @@ export default function App() {
             setOpenId={setOpenMeetingId}
             onUpdateAction={updateAction}
             onDeleteMeeting={deleteMeeting}
+            onNew={() => setTab("capture")}
           />
         )}
         {tab === "settings" && <SettingsPanel settings={settings} setSettings={setSettings} data={data} setData={setData} />}

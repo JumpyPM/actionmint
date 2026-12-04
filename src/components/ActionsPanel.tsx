@@ -125,7 +125,7 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
       </div>
 
       {actions.length === 0 ? (
-        <div className="empty">No actions yet. Add a meeting under New meeting to get started.</div>
+        <div className="empty">No actions yet. Add one under Meetings → New meeting to get started.</div>
       ) : rows.length === 0 ? (
         <div className="empty">Nothing here.</div>
       ) : (

@@ -33,7 +33,7 @@ export function HelpPanel({ goSettings }: Props) {
             Optionally fill in <strong>Settings → Your program</strong>: company, team, program, target date and so on.
           </li>
           <li>
-            Go to <strong>New meeting</strong>, paste notes (or pick one from Outlook), click <strong>Extract actions</strong>,
+            Go to <strong>Meetings → New meeting</strong>, paste notes (or pick one from Outlook), click <strong>Extract actions</strong>,
             review, and save. If something in the notes is unclear (no owner, a vague date, a maybe-commitment), Claude asks
             up to four quick questions first; click an answer or skip.
           </li>
@@ -76,7 +76,7 @@ export function HelpPanel({ goSettings }: Props) {
         </ul>
         <p className="muted">
           Name an owner and a date when you can. Record the meeting with Teams transcription on, then upload the transcript
-          under New meeting. Entries already in the RAIDD log are updated rather than duplicated, and each change is
+          under Meetings → New meeting. Entries already in the RAIDD log are updated rather than duplicated, and each change is
           kept in the entry's history.
         </p>
       </section>

@@ -14,9 +14,10 @@ interface Props {
   raidd: RaiddEntry[];
   onSave: (b: SaveBundle) => void;
   goSettings: () => void;
+  onBack: () => void;
 }
 
-export function CapturePanel({ settings, openActions, raidd, onSave, goSettings }: Props) {
+export function CapturePanel({ settings, openActions, raidd, onSave, goSettings, onBack }: Props) {
   const [source, setSource] = useState<Source>("paste");
   const [notes, setNotes] = useState(() => sessionStorage.getItem("actionmint:draft") ?? "");
   const [picked, setPicked] = useState<PickedSource | null>(null);
@@ -99,6 +100,11 @@ export function CapturePanel({ settings, openActions, raidd, onSave, goSettings 
     <section className="page narrow">
       <header className="page-head">
         <div>
+          <p className="eyebrow">
+            <button className="link" onClick={onBack}>
+              ← Meetings
+            </button>
+          </p>
           <h1>New meeting</h1>
           <p className="lede">Paste notes or a transcript, or bring one in from Outlook.</p>
         </div>
