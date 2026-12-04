@@ -23,6 +23,14 @@ You review and edit everything before it's saved. Then you track actions across 
 - **Your data stays local.** Meetings and actions live in the browser's `localStorage`. Use *Settings → Download backup* to move them between devices.
 - **Reliable output.** Extraction uses Claude's structured outputs, so responses always match a strict schema. It defaults to `claude-opus-5-5` at medium effort, and you can change both in Settings. Server-side refusal fallback is enabled.
 
+## Try it
+
+**Live app: https://jumpypm.github.io/actionmint/**
+
+1. Create an API key in the [Claude Console](https://platform.claude.com) (Settings → API keys) and paste it into ActionMint's **Settings**.
+2. Go to **Capture → Try sample notes → Extract actions**.
+3. To use Outlook, go to **Capture → From Outlook → Sign in to Outlook**. On the hosted app this works with any Microsoft work or personal account, with no setup.
+
 ## Quick start (local)
 
 Requires Node.js 20 or later.
@@ -45,7 +53,10 @@ Open the URL it prints, add your API key in **Settings**, then click **Capture �
 
 ## Connect Outlook / Microsoft 365 (optional)
 
-Outlook access uses Microsoft Graph with sign-in in the browser (MSAL). Each deployment needs its own free app registration:
+Outlook access uses Microsoft Graph with sign-in in the browser (MSAL). The hosted app at jumpypm.github.io already has this set up. If you deploy your own copy, register your own free app, put its ID in `src/config.ts` (or enter it in Settings), and follow these steps.
+
+> With a personal Microsoft account (Outlook.com/Hotmail), the Entra admin center turns you away. Sign in at [portal.azure.com](https://portal.azure.com) instead, create a free Azure account if asked, and search for **App registrations**.
+
 
 1. Go to the [Microsoft Entra admin center](https://entra.microsoft.com) → **App registrations** → **New registration**.
 2. **Name:** ActionMint. **Supported account types:** pick "Accounts in any organizational directory and personal Microsoft accounts", or only your organization's.
