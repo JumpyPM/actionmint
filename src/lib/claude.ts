@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
-import { ActionItem, DEFAULT_RAG_RULES, HEALTH_LABEL, Meeting, RaiddEntry, ReportBody, Settings, StatusReport } from "./types";
+import { ActionItem, DEFAULT_RAG_RULES, DEFAULT_TIME_CATEGORIES, ReviewEvent, HEALTH_LABEL, Meeting, RaiddEntry, ReportBody, Settings, StatusReport } from "./types";
 
 // ---------- Schemas (structured outputs guarantee the JSON shape) ----------
 
@@ -482,4 +482,92 @@ function addDays(iso: string, n: number): string {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+
+// ---------- Calendar time review ----------
+// Two steps: Claude sorts events into the person's categories, the app adds up the hours,
+// then Claude coaches using exact totals (so the numbers it quotes are right).
+
+const CategorizeSchema = z.object({
+  assignments: z.array(z.object({ ref: z.number().int(), category: z.string() })).describe("One per event, using a category name exactly as given"),
+});
+
+const CATEGORIZE_SYSTEM = `You sort a program manager's calendar events into their own categories.
+Assign every event to exactly one category, using the names exactly as given. Use the subject, organizer, attendee count, Outlook category and the program context. Blocks the program manager organised with no other attendees are usually focus time if such a category exists. If nothing fits, use "Other".`;
+
+const CoachSchema = z.object({
+  headline: z.string().describe("One sentence: where the week's time went and the single most useful change"),
+  observations: z.array(z.string()).describe("3-6 specific patterns, with numbers (hours, counts, days)"),
+  targets: z.array(
+    z.object({ target: z.string(), status: z.enum(["met", "missed", "unclear"]), note: z.string().describe("The numbers behind it") }),
+  ),
+  suggestions: z
+    .array(
+      z.object({
+        ref: z.number().int().nullable().describe("ref of the event (this week or next week), or null for a general suggestion"),
+        meeting: z.string().describe("Meeting subject, or a short label for a general suggestion"),
+        action: z.enum(["decline", "shorten", "delegate", "make_async", "reduce_frequency", "add_agenda", "protect", "reschedule", "other"]),
+        reason: z.string().describe("One sentence, specific to this meeting"),
+      }),
+    )
+    .describe("At most 6, most valuable first. Prefer recurring meetings and next week's calendar, where a change still helps"),
+  look_ahead: z.array(z.string()).describe("2-4 watch-outs for next week: overloaded days, back-to-backs, missing focus time, invites with no agenda"),
+});
+
+const COACH_SYSTEM = `You coach a program manager on where their time goes, from their calendar.
+
+- Check each target they set against the hour totals provided (use these numbers exactly; do not re-add them).
+- Note patterns that matter: share of time on the program vs everything else, meeting-heavy days, back-to-backs, large meetings where they are only an attendee, recurring meetings that may have outlived their purpose, invites with no agenda, missing 1:1s, little time with the sponsor. Compare with the previous review if given.
+- Suggest a few concrete changes, mostly to recurring meetings and next week's calendar. Be practical and kind: a program manager can't decline their own steering committee.
+- Use only the data given. Do not guess what a meeting was about beyond its subject. Plain text, no markdown.`;
+
+export interface TimeInput {
+  thisWeek: ReviewEvent[];
+  nextWeek: ReviewEvent[];
+  previous?: { periodEnd: string; bookedHours: number; byCategory: { category: string; hours: number }[] };
+}
+
+const compactEvent = (e: ReviewEvent) => ({
+  ref: e.ref,
+  subject: e.subject,
+  start: new Date(e.start).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+  minutes: e.minutes,
+  attendees: e.attendees,
+  organizer: e.isOrganizer ? "me" : e.organizer,
+  recurring: e.recurring || undefined,
+  has_agenda: e.hasAgenda,
+  tentative: e.tentative || undefined,
+  outlook_category: e.category || undefined,
+});
+
+export async function categorizeEvents(settings: Settings, categories: string[], events: ReviewEvent[]): Promise<Map<number, string>> {
+  const names = [...categories, "Other"];
+  const parts = [
+    programContext(settings),
+    `The program manager's categories:\n${settings.timeCategories.trim() || DEFAULT_TIME_CATEGORIES}`,
+    `Category names to use exactly: ${names.join(" | ")}`,
+    `Events (JSON):\n${JSON.stringify(events.map(compactEvent))}`,
+  ].filter(Boolean);
+  const r = await runStructured({ ...settings, effort: "low" }, CategorizeSchema, CATEGORIZE_SYSTEM, parts.join("\n\n"));
+  const lower = new Map(names.map((n) => [n.toLowerCase(), n]));
+  return new Map(r.assignments.map((a) => [a.ref, lower.get(a.category.trim().toLowerCase()) ?? "Other"]));
+}
+
+export async function coachCalendar(
+  settings: Settings,
+  input: TimeInput & { stats: Record<string, unknown> },
+  onProgress?: (chars: number) => void,
+): Promise<z.infer<typeof CoachSchema>> {
+  const parts = [`Today's date: ${new Date().toISOString().slice(0, 10)}`];
+  const ctx = programContext(settings);
+  if (ctx) parts.push(ctx);
+  parts.push(`The program manager's categories and targets:\n${settings.timeCategories.trim() || DEFAULT_TIME_CATEGORIES}`);
+  parts.push(`Totals for the review week (calculated; use exactly):\n${JSON.stringify(input.stats, null, 2)}`);
+  if (input.previous)
+    parts.push(
+      `Previous review (week ending ${input.previous.periodEnd}): ${input.previous.bookedHours} hours booked; by category: ${input.previous.byCategory.map((c) => `${c.category} ${c.hours}h`).join(", ")}`,
+    );
+  parts.push(`Review week events, with the category each was given (JSON):\n${JSON.stringify(input.thisWeek.map(compactEvent))}`);
+  parts.push(`Next week's events (JSON):\n${JSON.stringify(input.nextWeek.map(compactEvent))}`);
+  return runStructured(settings, CoachSchema, COACH_SYSTEM, parts.join("\n\n"), onProgress);
 }

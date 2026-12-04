@@ -51,6 +51,11 @@ export function HelpPanel({ goSettings }: Props) {
             examples), then click <strong>Write status report</strong>. Claude rates the program against your rules,
             explains why, and drafts the update; you edit it and copy it, download it or save it as an Outlook draft.
           </li>
+          <li>
+            Under <strong>Reports → Calendar review</strong>, Claude reads your Outlook calendar for the week, sorts your
+            time into your own categories, checks targets such as "8 hours of focus time", and suggests changes for next
+            week. Only scheduling details (subject, time, organizer, number of attendees) go to Claude.
+          </li>
         </ol>
       </section>
 
@@ -82,7 +87,7 @@ export function HelpPanel({ goSettings }: Props) {
         <table className="help-table">
           <tbody>
             <tr>
-              <th>Meetings, actions, RAIDD log and reports</th>
+              <th>Meetings, actions, RAIDD log, reports and calendar reviews</th>
               <td className="ok">Kept</td>
             </tr>
             <tr>

@@ -17,7 +17,9 @@ import {
   ReportBody,
   Settings,
   StatusReport,
+  TimeReview,
 } from "../lib/types";
+import { TimeReviewPanel } from "./TimeReviewPanel";
 
 interface Props {
   settings: Settings;
@@ -28,6 +30,9 @@ interface Props {
   reports: StatusReport[];
   onSave: (r: StatusReport) => void;
   onDelete: (id: string) => void;
+  timeReviews: TimeReview[];
+  onSaveTime: (r: TimeReview) => void;
+  onDeleteTime: (id: string) => void;
   goSettings: () => void;
 }
 
@@ -43,7 +48,21 @@ function RagPill({ rag, big }: { rag: Rag; big?: boolean }) {
   return <span className={`rag rag-${rag} ${big ? "rag-big" : ""}`}>{RAG_LABEL[rag]}</span>;
 }
 
-export function ReportsPanel({ settings, setSettings, meetings, actions, raidd, reports, onSave, onDelete, goSettings }: Props) {
+export function ReportsPanel({
+  settings,
+  setSettings,
+  meetings,
+  actions,
+  raidd,
+  reports,
+  onSave,
+  onDelete,
+  timeReviews,
+  onSaveTime,
+  onDeleteTime,
+  goSettings,
+}: Props) {
+  const [mode, setMode] = useState<"status" | "time">("status");
   const sorted = [...reports].sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || b.createdAt.localeCompare(a.createdAt));
   const [from, setFrom] = useState(() => daysBefore(today(), 6));
   const [to, setTo] = useState(today);
@@ -106,19 +125,47 @@ export function ReportsPanel({ settings, setSettings, meetings, actions, raidd, 
     );
   }
 
+  const header = (
+    <>
+      <header className="page-head">
+        <div>
+          <h1>Reports</h1>
+          <p className="lede">
+            {mode === "status"
+              ? "Claude drafts your weekly status from this period's meetings, actions and RAIDD log, rated Red / Amber / Green by your own rules. You edit it before it goes anywhere."
+              : "See where your week went, by your own categories, with suggestions for next week."}
+          </p>
+        </div>
+      </header>
+      <div className="segmented">
+        <button className={mode === "status" ? "on" : ""} onClick={() => setMode("status")}>
+          Status report
+        </button>
+        <button className={mode === "time" ? "on" : ""} onClick={() => setMode("time")}>
+          Calendar review
+        </button>
+      </div>
+    </>
+  );
+
+  if (mode === "time")
+    return (
+      <TimeReviewPanel
+        settings={settings}
+        setSettings={setSettings}
+        reviews={timeReviews}
+        onSave={onSaveTime}
+        onDelete={onDeleteTime}
+        goSettings={goSettings}
+        header={header}
+      />
+    );
+
   const rulesCustom = settings.ragRules.trim() && settings.ragRules.trim() !== DEFAULT_RAG_RULES.trim();
 
   return (
     <section className="page narrow">
-      <header className="page-head">
-        <div>
-          <h1>Status reports</h1>
-          <p className="lede">
-            Claude drafts your weekly status from this period's meetings, actions and RAIDD log, rated Red / Amber / Green
-            by your own rules. You edit it before it goes anywhere.
-          </p>
-        </div>
-      </header>
+      {header}
 
       <div className="card report-new">
         <div className="field-row">

@@ -166,6 +166,104 @@ export async function listRecentEvents(settings: Settings, daysBack = 14): Promi
   }));
 }
 
+export interface CalendarItem {
+  id: string;
+  subject: string;
+  start: string; // ISO, UTC
+  end: string; // ISO, UTC
+  minutes: number;
+  isAllDay: boolean;
+  showAs: string; // free, tentative, busy, oof, workingElsewhere
+  outlookCategories: string[];
+  organizer: string;
+  isOrganizer: boolean;
+  attendeeCount: number;
+  recurring: boolean;
+  response: string; // accepted, tentativelyAccepted, notResponded, organizer…
+  isOnline: boolean;
+  hasAgenda: boolean; // the invite has text beyond the Teams join details
+}
+
+interface GraphCalendarEvent {
+  id: string;
+  subject: string | null;
+  start: { dateTime: string };
+  end: { dateTime: string };
+  isAllDay?: boolean;
+  isCancelled?: boolean;
+  showAs?: string;
+  categories?: string[];
+  organizer?: { emailAddress?: { name?: string } };
+  isOrganizer?: boolean;
+  attendees?: unknown[];
+  type?: string;
+  responseStatus?: { response?: string };
+  isOnlineMeeting?: boolean;
+  bodyPreview?: string;
+}
+
+const utc = (s: string) => (s.endsWith("Z") ? s : s + "Z");
+
+/** True when an invite's text has more than the standard online-meeting join details. */
+function looksLikeAgenda(preview: string): boolean {
+  const text = preview
+    .split(/\r?\n/)
+    .filter((l) => !/microsoft teams|join (the )?meeting|join on|meeting id|passcode|dial[- ]in|zoom|_{5,}|https?:\/\/|need help|learn more|meeting options/i.test(l))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > 30;
+}
+
+/**
+ * Calendar entries between two dates, for the time review. Only scheduling details are read
+ * (subject, times, organizer, attendee count, categories); invite text is used locally to tell
+ * whether there's an agenda and is not stored or sent anywhere.
+ */
+export async function listCalendar(settings: Settings, from: Date, to: Date): Promise<CalendarItem[]> {
+  const qs = new URLSearchParams({
+    startDateTime: from.toISOString(),
+    endDateTime: to.toISOString(),
+    $select:
+      "id,subject,start,end,isAllDay,isCancelled,showAs,categories,organizer,isOrganizer,attendees,type,responseStatus,isOnlineMeeting,bodyPreview",
+    $orderby: "start/dateTime",
+    $top: "250",
+  });
+  const items: GraphCalendarEvent[] = [];
+  let path: string | null = `/me/calendarView?${qs}`;
+  for (let page = 0; path && page < 8; page++) {
+    const data: { value: GraphCalendarEvent[]; "@odata.nextLink"?: string } = await graph(settings, CALENDAR_SCOPES, path, {
+      headers: { Prefer: 'outlook.timezone="UTC"' },
+    });
+    items.push(...data.value);
+    const next = data["@odata.nextLink"];
+    path = next ? next.replace(GRAPH, "") : null;
+  }
+  return items
+    .filter((e) => !e.isCancelled)
+    .map((e) => {
+      const start = utc(e.start.dateTime);
+      const end = utc(e.end.dateTime);
+      return {
+        id: e.id,
+        subject: e.subject ?? "(no subject)",
+        start,
+        end,
+        minutes: Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 60000)),
+        isAllDay: !!e.isAllDay,
+        showAs: e.showAs ?? "busy",
+        outlookCategories: e.categories ?? [],
+        organizer: e.organizer?.emailAddress?.name ?? "",
+        isOrganizer: !!e.isOrganizer,
+        attendeeCount: e.attendees?.length ?? 0,
+        recurring: e.type === "occurrence" || e.type === "exception",
+        response: e.responseStatus?.response ?? "",
+        isOnline: !!e.isOnlineMeeting,
+        hasAgenda: looksLikeAgenda(e.bodyPreview ?? ""),
+      };
+    });
+}
+
 interface GraphMessage {
   id: string;
   subject: string | null;

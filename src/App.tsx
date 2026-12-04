@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadData, loadSettings, saveData, saveSettings, today } from "./lib/storage";
-import { ActionItem, AppData, RaiddEntry, Settings, StatusReport } from "./lib/types";
+import { ActionItem, AppData, RaiddEntry, Settings, StatusReport, TimeReview } from "./lib/types";
 import { ReportsPanel } from "./components/ReportsPanel";
 import { SaveBundle } from "./components/ReviewPanel";
 import { RaiddPanel } from "./components/RaiddPanel";
@@ -101,6 +101,14 @@ export default function App() {
       ...d,
       reports: d.reports.some((x) => x.id === r.id) ? d.reports.map((x) => (x.id === r.id ? r : x)) : [r, ...d.reports],
     }));
+  const saveTimeReview = (r: TimeReview) =>
+    setData((d) => ({
+      ...d,
+      timeReviews: d.timeReviews.some((x) => x.id === r.id)
+        ? d.timeReviews.map((x) => (x.id === r.id ? r : x))
+        : [r, ...d.timeReviews],
+    }));
+  const deleteTimeReview = (id: string) => setData((d) => ({ ...d, timeReviews: d.timeReviews.filter((r) => r.id !== id) }));
   const deleteReport = (id: string) => setData((d) => ({ ...d, reports: d.reports.filter((r) => r.id !== id) }));
   const deleteRaidd = (id: string) => setData((d) => ({ ...d, raidd: d.raidd.filter((e) => e.id !== id) }));
   const openRisks = useMemo(
@@ -219,6 +227,9 @@ export default function App() {
             reports={data.reports}
             onSave={saveReport}
             onDelete={deleteReport}
+            timeReviews={data.timeReviews}
+            onSaveTime={saveTimeReview}
+            onDeleteTime={deleteTimeReview}
             goSettings={() => setTab("settings")}
           />
         )}
