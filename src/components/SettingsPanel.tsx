@@ -17,17 +17,21 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings({ ...settings, [k]: v });
 
   return (
-    <section className="panel narrow">
-      <h1>Settings</h1>
+    <section className="page narrow">
+      <header className="page-head">
+        <div>
+          <h1>Settings</h1>
+        </div>
+      </header>
 
       <div className="card">
         <h2>Claude</h2>
         <p className="muted small">
-          ActionMint runs entirely in your browser and calls the Anthropic API directly with your own key. Get one at{" "}
+          Create a key in the{" "}
           <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">
-            platform.claude.com
+            Claude Console
           </a>
-          . Use a key with a spending limit, and only on a device you trust.
+          . It is only sent to Claude. Set a spending limit there.
         </p>
         <label className="field">
           <span>Anthropic API key</span>
@@ -40,16 +44,18 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
               value={settings.apiKey}
               onChange={(e) => set("apiKey", e.target.value.trim())}
             />
-            <button className="btn ghost" onClick={() => setShowKey((s) => !s)}>
+            <button className="btn quiet" onClick={() => setShowKey((s) => !s)}>
               {showKey ? "Hide" : "Show"}
             </button>
           </div>
         </label>
         <label className="check">
           <input type="checkbox" checked={settings.rememberKey} onChange={(e) => set("rememberKey", e.target.checked)} />
-          Remember the key on this device (otherwise it is forgotten when the tab closes)
+          Remember on this device
         </label>
-        <div className="grid-2">
+        <details className="advanced">
+          <summary>Advanced</summary>
+          <div className="field-row">
           <label className="field">
             <span>Model</span>
             <input value={settings.model} onChange={(e) => set("model", e.target.value.trim())} />
@@ -62,44 +68,48 @@ export function SettingsPanel({ settings, setSettings, data, setData }: Props) {
               <option value="high">High — most careful</option>
             </select>
           </label>
-        </div>
+          </div>
+        </details>
       </div>
 
       <div className="card">
         <h2>You and your team</h2>
         <label className="field">
-          <span>Your name (used to sign follow-up emails)</span>
+          <span>Your name, for signing follow-up emails</span>
           <input value={settings.myName} onChange={(e) => set("myName", e.target.value)} />
         </label>
         <label className="field">
-          <span>Team members, one per line (helps Claude match “Pri” or “Marcus” to the right full name)</span>
-          <textarea rows={5} value={settings.team} onChange={(e) => set("team", e.target.value)} />
+          <span>Team members, one per line, so Claude can match first names to the right person</span>
+          <textarea rows={4} value={settings.team} onChange={(e) => set("team", e.target.value)} />
         </label>
       </div>
 
       <div className="card">
-        <h2>Outlook / Microsoft 365 (optional)</h2>
+        <h2>Outlook</h2>
         <p className="muted small">
           {BUILT_IN_MS_CLIENT_ID
-            ? "Outlook is ready to use: open Capture → From Outlook and sign in. Only fill in the fields below if you use your own Microsoft app registration."
-            : "Register a free “Single-page application” in Microsoft Entra ID, add the redirect URI below, and paste its Application (client) ID here. Step-by-step instructions are in the README."}
+            ? "Ready to use. Go to New meeting → From Outlook and sign in with your Microsoft account."
+            : "To connect Outlook, register a free Microsoft app and enter its ID below. The README has step-by-step instructions."}
         </p>
-        <label className="field">
-          <span>Redirect URI to register</span>
-          <input readOnly value={redirectUri()} onFocus={(e) => e.target.select()} />
-        </label>
-        <label className="field">
-          <span>Application (client) ID</span>
-          <input
-            placeholder={BUILT_IN_MS_CLIENT_ID ? `Built in: ${BUILT_IN_MS_CLIENT_ID}` : "00000000-0000-0000-0000-000000000000"}
-            value={settings.msClientId}
-            onChange={(e) => set("msClientId", e.target.value.trim())}
-          />
-        </label>
-        <label className="field">
-          <span>Authority (leave as is unless your org requires a specific tenant)</span>
-          <input value={settings.msAuthority} onChange={(e) => set("msAuthority", e.target.value.trim())} />
-        </label>
+        <details className="advanced" open={!BUILT_IN_MS_CLIENT_ID}>
+          <summary>{BUILT_IN_MS_CLIENT_ID ? "Use your own Microsoft app instead" : "Microsoft app details"}</summary>
+          <label className="field">
+            <span>Redirect URI to register</span>
+            <input readOnly value={redirectUri()} onFocus={(e) => e.target.select()} />
+          </label>
+          <label className="field">
+            <span>Application (client) ID</span>
+            <input
+              placeholder={BUILT_IN_MS_CLIENT_ID ? `Built in: ${BUILT_IN_MS_CLIENT_ID}` : "00000000-0000-0000-0000-000000000000"}
+              value={settings.msClientId}
+              onChange={(e) => set("msClientId", e.target.value.trim())}
+            />
+          </label>
+          <label className="field">
+            <span>Authority (change only if your organisation requires a specific tenant)</span>
+            <input value={settings.msAuthority} onChange={(e) => set("msAuthority", e.target.value.trim())} />
+          </label>
+        </details>
       </div>
 
       <div className="card">

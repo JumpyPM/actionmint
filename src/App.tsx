@@ -52,9 +52,9 @@ export default function App() {
     }));
 
   const tabs: { id: Tab; label: string; badge?: string }[] = [
-    { id: "capture", label: "Capture" },
+    { id: "capture", label: "New meeting" },
     { id: "actions", label: "Actions", badge: openCount ? String(openCount) : undefined },
-    { id: "meetings", label: "Meetings", badge: data.meetings.length ? String(data.meetings.length) : undefined },
+    { id: "meetings", label: "Meetings" },
     { id: "settings", label: "Settings" },
   ];
 
@@ -62,11 +62,8 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <img src="./favicon.svg" alt="" width={28} height={28} />
-          <div>
-            <strong>ActionMint</strong>
-            <span className="muted"> meetings → decisions, actions, follow-through</span>
-          </div>
+          <img src="./favicon.svg" alt="" width={24} height={24} />
+          <strong>ActionMint</strong>
         </div>
         <nav className="tabs" role="tablist">
           {tabs.map((t) => (
@@ -78,7 +75,7 @@ export default function App() {
               onClick={() => setTab(t.id)}
             >
               {t.label}
-              {t.badge && <span className={t.id === "actions" && overdueCount ? "badge warn" : "badge"}>{t.badge}</span>}
+              {t.badge && <span className={overdueCount ? "badge warn" : "badge"}>{t.badge}</span>}
             </button>
           ))}
         </nav>
@@ -119,9 +116,8 @@ export default function App() {
         {tab === "settings" && <SettingsPanel settings={settings} setSettings={setSettings} data={data} setData={setData} />}
       </main>
 
-      <footer className="footer muted">
-        Your notes and tracker stay in this browser. Notes are sent only to the Anthropic API (and Microsoft Graph if you
-        connect Outlook).
+      <footer className="footer">
+        Your data stays in this browser. Notes are sent only to Claude (and Microsoft, if you connect Outlook).
       </footer>
     </div>
   );

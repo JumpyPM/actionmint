@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
+import { daysFromToday, dueLabel, formatDate } from "../lib/dates";
 import { exportActionsCsv } from "../lib/export";
-import { today } from "../lib/storage";
 import { ActionItem, ActionStatus, Meeting, Priority } from "../lib/types";
 
 interface Props {
@@ -11,31 +11,51 @@ interface Props {
   onOpenMeeting: (id: string) => void;
 }
 
-type View = "open" | "overdue" | "week" | "done" | "all";
+type View = "open" | "overdue" | "week" | "blocked" | "done";
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+const STATUS_LABEL: Record<ActionStatus, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  blocked: "Blocked",
+  done: "Done",
+};
 
-function addDays(iso: string, n: number) {
-  const d = new Date(iso + "T00:00:00");
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+const isOpen = (a: ActionItem) => a.status !== "done";
+const isOverdue = (a: ActionItem) => isOpen(a) && !!a.dueDate && daysFromToday(a.dueDate) < 0;
+const isThisWeek = (a: ActionItem) =>
+  isOpen(a) && !!a.dueDate && daysFromToday(a.dueDate) >= 0 && daysFromToday(a.dueDate) <= 7;
+
+function group(a: ActionItem): string {
+  if (a.status === "done") return "Done";
+  if (!a.dueDate) return "No due date";
+  const n = daysFromToday(a.dueDate);
+  if (n < 0) return "Overdue";
+  if (n <= 7) return "Next 7 days";
+  return "Later";
 }
+const GROUP_ORDER = ["Overdue", "Next 7 days", "Later", "No due date", "Done"];
 
 export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeeting }: Props) {
   const [view, setView] = useState<View>("open");
   const [owner, setOwner] = useState("");
   const [q, setQ] = useState("");
-  const t = today();
-  const weekEnd = addDays(t, 7);
+  const [editing, setEditing] = useState<string | null>(null);
   const meetingById = useMemo(() => new Map(meetings.map((m) => [m.id, m])), [meetings]);
 
-  const isOverdue = (a: ActionItem) => a.status !== "done" && !!a.dueDate && a.dueDate < t;
-  const stats = {
-    open: actions.filter((a) => a.status !== "done").length,
+  const counts: Record<View, number> = {
+    open: actions.filter(isOpen).length,
     overdue: actions.filter(isOverdue).length,
-    week: actions.filter((a) => a.status !== "done" && a.dueDate && a.dueDate >= t && a.dueDate <= weekEnd).length,
+    week: actions.filter(isThisWeek).length,
     blocked: actions.filter((a) => a.status === "blocked").length,
     done: actions.filter((a) => a.status === "done").length,
   };
+  const views: { id: View; label: string }[] = [
+    { id: "open", label: "Open" },
+    { id: "overdue", label: "Overdue" },
+    { id: "week", label: "Next 7 days" },
+    { id: "blocked", label: "Blocked" },
+    { id: "done", label: "Done" },
+  ];
 
   const owners = useMemo(
     () => [...new Set(actions.map((a) => a.owner ?? "Unassigned"))].sort((a, b) => a.localeCompare(b)),
@@ -44,165 +64,200 @@ export function ActionsPanel({ actions, meetings, onUpdate, onDelete, onOpenMeet
 
   const rows = actions
     .filter((a) => {
-      if (view === "open" && a.status === "done") return false;
-      if (view === "done" && a.status !== "done") return false;
+      if (view === "open" && !isOpen(a)) return false;
       if (view === "overdue" && !isOverdue(a)) return false;
-      if (view === "week" && !(a.status !== "done" && a.dueDate && a.dueDate >= t && a.dueDate <= weekEnd)) return false;
+      if (view === "week" && !isThisWeek(a)) return false;
+      if (view === "blocked" && a.status !== "blocked") return false;
+      if (view === "done" && a.status !== "done") return false;
       if (owner && (a.owner ?? "Unassigned") !== owner) return false;
-      if (q && !`${a.task} ${a.owner} ${a.notes}`.toLowerCase().includes(q.toLowerCase())) return false;
+      if (q && !`${a.task} ${a.owner ?? ""} ${a.notes}`.toLowerCase().includes(q.toLowerCase())) return false;
       return true;
     })
     .sort(
       (a, b) =>
-        Number(a.status === "done") - Number(b.status === "done") ||
-        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
-        PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority],
+        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority],
     );
 
+  const groups = GROUP_ORDER.map((name) => ({ name, items: rows.filter((r) => group(r) === name) })).filter(
+    (g) => g.items.length,
+  );
+
   return (
-    <section className="panel">
-      <div className="panel-head">
+    <section className="page">
+      <header className="page-head">
         <div>
-          <h1>Action tracker</h1>
-          <p className="muted">Everything committed to across your meetings. Edit inline; changes save automatically.</p>
+          <h1>Actions</h1>
+          <p className="lede">
+            {counts.open} open
+            {counts.overdue > 0 && <span className="text-warn"> · {counts.overdue} overdue</span>}
+          </p>
         </div>
-        <button className="btn ghost" disabled={!rows.length} onClick={() => exportActionsCsv(rows, meetings)}>
+        <button className="btn quiet" disabled={!rows.length} onClick={() => exportActionsCsv(rows, meetings)}>
           Export CSV
         </button>
-      </div>
+      </header>
 
-      <div className="stats">
-        <button className={`stat ${view === "open" ? "on" : ""}`} onClick={() => setView("open")}>
-          <span className="stat-n">{stats.open}</span>
-          <span className="stat-l">Open</span>
-        </button>
-        <button className={`stat ${stats.overdue ? "warn" : ""} ${view === "overdue" ? "on" : ""}`} onClick={() => setView("overdue")}>
-          <span className="stat-n">{stats.overdue}</span>
-          <span className="stat-l">Overdue</span>
-        </button>
-        <button className={`stat ${view === "week" ? "on" : ""}`} onClick={() => setView("week")}>
-          <span className="stat-n">{stats.week}</span>
-          <span className="stat-l">Due in 7 days</span>
-        </button>
-        <div className="stat static">
-          <span className="stat-n">{stats.blocked}</span>
-          <span className="stat-l">Blocked</span>
-        </div>
-        <button className={`stat ${view === "done" ? "on" : ""}`} onClick={() => setView("done")}>
-          <span className="stat-n">{stats.done}</span>
-          <span className="stat-l">Done</span>
-        </button>
-      </div>
-
-      <div className="row wrap filters">
-        <input className="grow" placeholder="Search tasks…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={owner} onChange={(e) => setOwner(e.target.value)}>
-          <option value="">All owners</option>
-          {owners.map((o) => (
-            <option key={o}>{o}</option>
+      <div className="toolbar">
+        <div className="pills" role="tablist">
+          {views.map((v) => (
+            <button
+              key={v.id}
+              role="tab"
+              aria-selected={view === v.id}
+              className={view === v.id ? "pill on" : "pill"}
+              onClick={() => setView(v.id)}
+            >
+              {v.label}
+              <span className={`pill-n ${v.id === "overdue" && counts.overdue ? "warn" : ""}`}>{counts[v.id]}</span>
+            </button>
           ))}
-        </select>
-        <select value={view} onChange={(e) => setView(e.target.value as View)}>
-          <option value="open">Not done</option>
-          <option value="overdue">Overdue</option>
-          <option value="week">Due in 7 days</option>
-          <option value="done">Done</option>
-          <option value="all">All</option>
-        </select>
+        </div>
+        <div className="toolbar-right">
+          <input className="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">
+            <option value="">Everyone</option>
+            {owners.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {actions.length === 0 ? (
-        <div className="empty">No actions yet. Capture a meeting to get started.</div>
+        <div className="empty">No actions yet. Add a meeting under New meeting to get started.</div>
       ) : rows.length === 0 ? (
-        <div className="empty">Nothing matches these filters.</div>
+        <div className="empty">Nothing here.</div>
       ) : (
-        <div className="table-wrap">
-          <table className="actions">
-            <thead>
-              <tr>
-                <th>Task</th>
-                <th>Owner</th>
-                <th>Due</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((a) => {
-                const m = meetingById.get(a.meetingId);
-                return (
-                  <tr key={a.id} className={a.status === "done" ? "done" : isOverdue(a) ? "overdue" : ""}>
-                    <td>
-                      <textarea
-                        rows={1}
-                        className="cell-input task-cell"
-                        value={a.task}
-                        onChange={(e) => onUpdate(a.id, { task: e.target.value })}
-                      />
-                      {m && (
-                        <button className="link small muted" onClick={() => onOpenMeeting(m.id)}>
-                          {m.title}
-                          {m.date ? ` · ${m.date}` : ""}
-                        </button>
-                      )}
-                      {a.notes && <div className="note small">{a.notes}</div>}
-                    </td>
-                    <td>
-                      <input
-                        className="cell-input"
-                        placeholder="Unassigned"
-                        value={a.owner ?? ""}
-                        onChange={(e) => onUpdate(a.id, { owner: e.target.value || null })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="date"
-                        className="cell-input"
-                        value={a.dueDate ?? ""}
-                        onChange={(e) => onUpdate(a.id, { dueDate: e.target.value || null })}
-                      />
-                    </td>
-                    <td>
-                      <select
-                        className={`cell-input pri-${a.priority}`}
-                        value={a.priority}
-                        onChange={(e) => onUpdate(a.id, { priority: e.target.value as Priority })}
-                      >
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </td>
-                    <td>
-                      <select
-                        className={`cell-input status s-${a.status}`}
-                        value={a.status}
-                        onChange={(e) => onUpdate(a.id, { status: e.target.value as ActionStatus })}
-                      >
-                        <option value="open">Open</option>
-                        <option value="in_progress">In progress</option>
-                        <option value="blocked">Blocked</option>
-                        <option value="done">Done</option>
-                      </select>
-                    </td>
-                    <td>
-                      <button
-                        className="icon-btn"
-                        title="Delete"
-                        onClick={() => confirm("Delete this action item?") && onDelete(a.id)}
-                      >
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        groups.map((g) => (
+          <div key={g.name} className="group">
+            {groups.length > 1 && (
+              <h3 className={`group-title ${g.name === "Overdue" ? "text-warn" : ""}`}>
+                {g.name} <span className="muted">{g.items.length}</span>
+              </h3>
+            )}
+            <ul className="task-list">
+              {g.items.map((a) => (
+                <ActionRow
+                  key={a.id}
+                  a={a}
+                  meeting={meetingById.get(a.meetingId)}
+                  open={editing === a.id}
+                  onToggle={() => setEditing(editing === a.id ? null : a.id)}
+                  onUpdate={(p) => onUpdate(a.id, p)}
+                  onDelete={() => {
+                    if (confirm("Delete this action?")) {
+                      onDelete(a.id);
+                      setEditing(null);
+                    }
+                  }}
+                  onOpenMeeting={onOpenMeeting}
+                />
+              ))}
+            </ul>
+          </div>
+        ))
       )}
     </section>
+  );
+}
+
+function ActionRow({
+  a,
+  meeting,
+  open,
+  onToggle,
+  onUpdate,
+  onDelete,
+  onOpenMeeting,
+}: {
+  a: ActionItem;
+  meeting: Meeting | undefined;
+  open: boolean;
+  onToggle: () => void;
+  onUpdate: (p: Partial<ActionItem>) => void;
+  onDelete: () => void;
+  onOpenMeeting: (id: string) => void;
+}) {
+  const done = a.status === "done";
+  const overdue = isOverdue(a);
+  return (
+    <li className={`task ${done ? "is-done" : ""} ${open ? "is-open" : ""}`}>
+      <div className="task-main">
+        <button
+          className={`tick ${done ? "on" : ""}`}
+          aria-label={done ? "Mark as not done" : "Mark as done"}
+          title={done ? "Mark as not done" : "Mark as done"}
+          onClick={() => onUpdate({ status: done ? "open" : "done" })}
+        />
+        <button className="task-body" onClick={onToggle} aria-expanded={open}>
+          <span className="task-title">{a.task}</span>
+          <span className="task-meta">
+            <span>{a.owner ?? "Unassigned"}</span>
+            {!done && <span className={overdue ? "text-warn" : ""}>{dueLabel(a.dueDate)}</span>}
+            {a.status === "in_progress" && <span className="tag">In progress</span>}
+            {a.status === "blocked" && <span className="tag tag-danger">Blocked</span>}
+            {a.priority === "high" && !done && <span className="tag tag-danger">High priority</span>}
+          </span>
+        </button>
+        <span className="chevron" aria-hidden>
+          {open ? "▴" : "▾"}
+        </span>
+      </div>
+
+      {open && (
+        <div className="task-edit">
+          <label className="field">
+            <span>Task</span>
+            <textarea rows={2} value={a.task} onChange={(e) => onUpdate({ task: e.target.value })} />
+          </label>
+          <div className="field-row">
+            <label className="field">
+              <span>Owner</span>
+              <input value={a.owner ?? ""} placeholder="Unassigned" onChange={(e) => onUpdate({ owner: e.target.value || null })} />
+            </label>
+            <label className="field">
+              <span>Due</span>
+              <input type="date" value={a.dueDate ?? ""} onChange={(e) => onUpdate({ dueDate: e.target.value || null })} />
+            </label>
+            <label className="field">
+              <span>Status</span>
+              <select value={a.status} onChange={(e) => onUpdate({ status: e.target.value as ActionStatus })}>
+                {Object.entries(STATUS_LABEL).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Priority</span>
+              <select value={a.priority} onChange={(e) => onUpdate({ priority: e.target.value as Priority })}>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+          </div>
+          <label className="field">
+            <span>Notes</span>
+            <textarea rows={2} value={a.notes} onChange={(e) => onUpdate({ notes: e.target.value })} />
+          </label>
+          {a.sourceQuote && <blockquote>“{a.sourceQuote}”</blockquote>}
+          <div className="task-edit-foot">
+            {meeting ? (
+              <button className="link" onClick={() => onOpenMeeting(meeting.id)}>
+                From: {meeting.title}
+                {meeting.date ? ` (${formatDate(meeting.date)})` : ""}
+              </button>
+            ) : (
+              <span />
+            )}
+            <button className="link danger" onClick={onDelete}>
+              Delete action
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }

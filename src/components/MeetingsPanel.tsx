@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dueLabel, formatDate } from "../lib/dates";
 import { exportMeetingMarkdown } from "../lib/export";
 import { ActionItem, ActionStatus, Meeting, Settings } from "../lib/types";
 import { FollowUpDialog } from "./FollowUpDialog";
@@ -21,13 +22,15 @@ export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, 
   if (!meeting) {
     const sorted = [...meetings].sort((a, b) => (b.date ?? b.createdAt).localeCompare(a.date ?? a.createdAt));
     return (
-      <section className="panel">
-        <div className="panel-head">
+      <section className="page">
+        <header className="page-head">
           <div>
             <h1>Meetings</h1>
-            <p className="muted">Every captured meeting with its summary, decisions, risks and actions.</p>
+            <p className="lede">
+              {meetings.length} meeting{meetings.length === 1 ? "" : "s"} captured
+            </p>
           </div>
-        </div>
+        </header>
         {sorted.length === 0 && <div className="empty">No meetings captured yet.</div>}
         <ul className="meeting-list">
           {sorted.map((m) => {
@@ -36,13 +39,13 @@ export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, 
             return (
               <li key={m.id}>
                 <button onClick={() => setOpenId(m.id)}>
-                  <div className="row between">
-                    <strong>{m.title}</strong>
-                    <span className="muted small">{m.date ?? new Date(m.createdAt).toLocaleDateString()}</span>
-                  </div>
-                  <span className="preview">{m.summary}</span>
-                  <span className="small muted">
-                    {mine.length} actions ({open} open) · {m.decisions.length} decisions · {m.risks.length} risks
+                  <span className="meeting-date">{m.date ? formatDate(m.date) : "No date"}</span>
+                  <span className="meeting-main">
+                    <span className="task-title">{m.title}</span>
+                    <span className="preview">{m.summary}</span>
+                  </span>
+                  <span className="meeting-count">
+                    {open ? `${open} open` : mine.length ? "All done" : ""}
                   </span>
                 </button>
               </li>
@@ -56,113 +59,128 @@ export function MeetingsPanel({ settings, meetings, actions, openId, setOpenId, 
   const mine = actions.filter((a) => a.meetingId === meeting.id);
 
   return (
-    <section className="panel">
-      <div className="panel-head">
+    <section className="page narrow">
+      <button className="link small back" onClick={() => setOpenId(null)}>
+        ← All meetings
+      </button>
+      <header className="page-head">
         <div>
-          <button className="link small" onClick={() => setOpenId(null)}>
-            ← All meetings
-          </button>
+          <p className="eyebrow">{meeting.date ? formatDate(meeting.date) : "No date"}</p>
           <h1>{meeting.title}</h1>
-          <p className="muted">
-            {meeting.date ?? "No date"}
-            {meeting.attendees.length ? ` · ${meeting.attendees.join(", ")}` : ""}
-          </p>
+          {meeting.attendees.length > 0 && <p className="lede">{meeting.attendees.join(", ")}</p>}
         </div>
-        <div className="row wrap">
-          <button className="btn primary" onClick={() => setFollowUp(true)}>
-            Draft follow-up email
-          </button>
-          <button className="btn ghost" onClick={() => exportMeetingMarkdown(meeting, mine)}>
-            Export minutes (.md)
-          </button>
-          <button
-            className="btn ghost danger"
-            onClick={() => {
-              if (confirm("Delete this meeting and its action items?")) {
-                onDeleteMeeting(meeting.id);
-                setOpenId(null);
-              }
-            }}
-          >
-            Delete
-          </button>
-        </div>
-      </div>
+        <button className="btn primary" onClick={() => setFollowUp(true)}>
+          Draft follow-up email
+        </button>
+      </header>
 
-      <div className="card">
-        <h2>Summary</h2>
-        <p>{meeting.summary}</p>
-        {meeting.nextMeeting && <p className="muted small">Next meeting: {meeting.nextMeeting}</p>}
-      </div>
+      <p className="summary">{meeting.summary}</p>
+      {meeting.nextMeeting && <p className="hint-line">Next meeting: {meeting.nextMeeting}</p>}
 
-      <h2>Action items</h2>
-      {mine.length === 0 && <p className="muted">None.</p>}
-      <ul className="plain checklist">
-        {mine.map((a) => (
-          <li key={a.id} className={a.status === "done" ? "done" : ""}>
-            <input
-              type="checkbox"
-              checked={a.status === "done"}
-              onChange={(e) => onUpdateAction(a.id, { status: (e.target.checked ? "done" : "open") as ActionStatus })}
-            />
-            <div>
-              <span>{a.task}</span>
-              <div className="muted small">
-                {a.owner ?? "Unassigned"}
-                {a.dueDate ? ` · due ${a.dueDate}` : ""} · {a.priority} · {a.status.replace("_", " ")}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <section className="block">
+        <h2>
+          Action items <span className="muted">{mine.length}</span>
+        </h2>
+        {mine.length === 0 && <p className="muted">None.</p>}
+        <ul className="task-list">
+          {mine.map((a) => {
+            const done = a.status === "done";
+            return (
+              <li key={a.id} className={`task ${done ? "is-done" : ""}`}>
+                <div className="task-main">
+                  <button
+                    className={`tick ${done ? "on" : ""}`}
+                    aria-label={done ? "Mark as not done" : "Mark as done"}
+                    onClick={() => onUpdateAction(a.id, { status: (done ? "open" : "done") as ActionStatus })}
+                  />
+                  <span className="task-body static">
+                    <span className="task-title">{a.task}</span>
+                    <span className="task-meta">
+                      <span>{a.owner ?? "Unassigned"}</span>
+                      {!done && <span>{dueLabel(a.dueDate)}</span>}
+                      {a.status === "in_progress" && <span className="tag">In progress</span>}
+                      {a.status === "blocked" && <span className="tag tag-danger">Blocked</span>}
+                    </span>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
-      <div className="grid-2">
-        <div>
-          <h2>Decisions</h2>
-          {meeting.decisions.length === 0 && <p className="muted">None recorded.</p>}
-          <ul className="plain">
+      {meeting.decisions.length > 0 && (
+        <section className="block">
+          <h2>
+            Decisions <span className="muted">{meeting.decisions.length}</span>
+          </h2>
+          <ul className="simple-list">
             {meeting.decisions.map((d, i) => (
               <li key={i}>
-                <strong>{d.text}</strong>
-                {d.context && <div className="muted small">{d.context}</div>}
+                {d.text}
+                {d.context && <span className="sub">{d.context}</span>}
               </li>
             ))}
           </ul>
-        </div>
-        <div>
-          <h2>Risks, issues & dependencies</h2>
-          {meeting.risks.length === 0 && <p className="muted">None recorded.</p>}
-          <ul className="plain">
-            {meeting.risks.map((r, i) => (
-              <li key={i}>
-                <span className={`tag sev-${r.severity}`}>
-                  {r.type} · {r.severity}
-                </span>{" "}
-                {r.description}
-                {r.owner && <span className="muted"> — {r.owner}</span>}
-                {r.mitigation && <div className="muted small">Mitigation: {r.mitigation}</div>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      {meeting.openQuestions.length > 0 && (
-        <>
-          <h2>Open questions</h2>
-          <ul className="plain">
-            {meeting.openQuestions.map((q, i) => (
-              <li key={i}>
-                {q.question} {q.owner && <span className="muted">— {q.owner}</span>}
-              </li>
-            ))}
-          </ul>
-        </>
+        </section>
       )}
 
-      <button className="link small" onClick={() => setShowNotes((s) => !s)}>
-        {showNotes ? "Hide" : "Show"} original notes
-      </button>
+      {meeting.risks.length > 0 && (
+        <section className="block">
+          <h2>
+            Risks & issues <span className="muted">{meeting.risks.length}</span>
+          </h2>
+          <ul className="simple-list">
+            {meeting.risks.map((r, i) => (
+              <li key={i}>
+                <span className={`dot sev-${r.severity}`} title={`${r.severity} severity`} />
+                {r.description}
+                {(r.owner || r.mitigation) && (
+                  <span className="sub">
+                    {[r.owner, r.mitigation && `Mitigation: ${r.mitigation}`].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {meeting.openQuestions.length > 0 && (
+        <section className="block">
+          <h2>
+            Open questions <span className="muted">{meeting.openQuestions.length}</span>
+          </h2>
+          <ul className="simple-list">
+            {meeting.openQuestions.map((q, i) => (
+              <li key={i}>
+                {q.question}
+                {q.owner && <span className="sub">{q.owner}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="page-foot">
+        <button className="link" onClick={() => setShowNotes((s) => !s)}>
+          {showNotes ? "Hide original notes" : "Show original notes"}
+        </button>
+        <button className="link" onClick={() => exportMeetingMarkdown(meeting, mine)}>
+          Download minutes
+        </button>
+        <button
+          className="link danger"
+          onClick={() => {
+            if (confirm("Delete this meeting and its action items?")) {
+              onDeleteMeeting(meeting.id);
+              setOpenId(null);
+            }
+          }}
+        >
+          Delete meeting
+        </button>
+      </div>
       {showNotes && <pre className="raw">{meeting.rawNotes}</pre>}
 
       {followUp && <FollowUpDialog settings={settings} meeting={meeting} actions={mine} onClose={() => setFollowUp(false)} />}

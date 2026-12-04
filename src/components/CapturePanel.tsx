@@ -4,6 +4,7 @@ import { ActionItem, Meeting, Settings } from "../lib/types";
 import { OutlookPicker, PickedSource } from "./OutlookPicker";
 import { ReviewPanel } from "./ReviewPanel";
 import { SAMPLE_NOTES } from "../lib/sample";
+import { formatDate } from "../lib/dates";
 
 type Source = "paste" | "outlook";
 
@@ -73,30 +74,17 @@ export function CapturePanel({ settings, openActions, onSave, goSettings }: Prop
   }
 
   return (
-    <section className="panel">
-      <div className="panel-head">
+    <section className="page narrow">
+      <header className="page-head">
         <div>
-          <h1>Capture a meeting</h1>
-          <p className="muted">
-            Paste notes or a transcript, upload a file, or pull a meeting or email thread from Outlook. Claude extracts
-            decisions, action items, risks and open questions for you to review.
-          </p>
+          <h1>New meeting</h1>
+          <p className="lede">Paste notes or a transcript, or bring one in from Outlook.</p>
         </div>
-      </div>
-
-      {!settings.apiKey && (
-        <div className="callout">
-          You need an Anthropic API key to run extraction.{" "}
-          <button className="link" onClick={goSettings}>
-            Add it in Settings
-          </button>
-          .
-        </div>
-      )}
+      </header>
 
       <div className="segmented">
         <button className={source === "paste" ? "on" : ""} onClick={() => setSource("paste")}>
-          Paste or upload
+          Paste notes
         </button>
         <button className={source === "outlook" ? "on" : ""} onClick={() => setSource("outlook")}>
           From Outlook
@@ -120,67 +108,70 @@ export function CapturePanel({ settings, openActions, onSave, goSettings }: Prop
           {picked && picked.kind !== "file" && (
             <div className="chip-row">
               <span className="chip">
-                {picked.kind === "outlook-event" ? "📅" : "✉️"} {picked.title}
-                {picked.date ? ` · ${picked.date}` : ""}
+                {picked.kind === "outlook-event" ? "Meeting" : "Email"}: {picked.title}
+                {picked.date ? ` · ${formatDate(picked.date)}` : ""}
               </span>
-              <button className="link" onClick={() => setPicked(null)}>
-                clear
+              <button className="link small" onClick={() => setPicked(null)}>
+                Clear
               </button>
             </div>
           )}
-          <textarea
-            className="notes"
-            placeholder="Paste meeting notes, a transcript (Teams/Zoom/Meet), or an email thread…"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <div className="row between">
-            <div className="row">
-              <label className="btn ghost">
-                Upload .txt / .md / .vtt
-                <input
-                  type="file"
-                  accept=".txt,.md,.vtt,.csv,.json,text/*"
-                  hidden
-                  onChange={(e) => {
-                    void onFile(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              <button
-                className="btn ghost"
-                onClick={() => {
-                  setNotes(SAMPLE_NOTES);
-                  setPicked(null);
-                }}
-              >
-                Try sample notes
-              </button>
-              <span className="muted small">{notes.length.toLocaleString()} characters</span>
-            </div>
-            <div className="row">
-              {!busy && !settings.apiKey && (
-                <span className="small hint">
-                  Add your API key in{" "}
-                  <button className="link" onClick={goSettings}>
-                    Settings
-                  </button>{" "}
-                  to extract
+          <div className="composer">
+            <textarea
+              className="notes"
+              placeholder="Paste meeting notes, a Teams/Zoom transcript, or an email thread…"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+            <div className="composer-foot">
+              <div className="row">
+                <label className="link">
+                  Upload file
+                  <input
+                    type="file"
+                    accept=".txt,.md,.vtt,.csv,.json,text/*"
+                    hidden
+                    onChange={(e) => {
+                      void onFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                <span className="sep" aria-hidden>
+                  ·
                 </span>
-              )}
-              {!busy && settings.apiKey && !notes.trim() && <span className="small hint">Paste or load some notes first</span>}
+                <button
+                  className="link"
+                  onClick={() => {
+                    setNotes(SAMPLE_NOTES);
+                    setPicked(null);
+                  }}
+                >
+                  Use sample notes
+                </button>
+              </div>
               <button className="btn primary" disabled={busy || !notes.trim() || !settings.apiKey} onClick={run}>
-                {busy ? `Extracting… ${progress ? `(${progress.toLocaleString()} chars)` : ""}` : "Extract actions"}
+                {busy ? "Extracting…" : "Extract actions"}
               </button>
             </div>
           </div>
-          {openActions.length > 0 && (
-            <p className="muted small">
-              Claude will also check these notes against your {openActions.length} open action
-              {openActions.length === 1 ? "" : "s"} and suggest status updates.
-            </p>
-          )}
+          <p className="hint-line">
+            {busy ? (
+              progress ? `Claude is writing… ${progress.toLocaleString()} characters so far` : "Claude is reading your notes…"
+            ) : !settings.apiKey ? (
+              <span className="text-warn">
+                Add your API key in{" "}
+                <button className="link" onClick={goSettings}>
+                  Settings
+                </button>{" "}
+                to extract actions.
+              </span>
+            ) : openActions.length > 0 ? (
+              `Claude will also check these notes against your ${openActions.length} open action${openActions.length === 1 ? "" : "s"}.`
+            ) : (
+              "You'll review everything before it's saved."
+            )}
+          </p>
         </>
       )}
 

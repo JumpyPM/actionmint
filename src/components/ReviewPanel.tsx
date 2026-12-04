@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Extraction } from "../lib/claude";
+import { dueLabel, formatDate } from "../lib/dates";
 import { uid } from "../lib/storage";
 import { ActionItem, Meeting, Priority } from "../lib/types";
 
@@ -13,6 +14,7 @@ interface Props {
 }
 
 type DraftAction = Extraction["action_items"][number] & { keep: boolean };
+const STATUS_WORD = { done: "Done", in_progress: "In progress", blocked: "Blocked" } as const;
 
 export function ReviewPanel({ extraction, notes, source, openActions, onCancel, onSave }: Props) {
   const [title, setTitle] = useState(extraction.title);
@@ -21,6 +23,7 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
   const [items, setItems] = useState<DraftAction[]>(
     extraction.action_items.map((a) => ({ ...a, keep: a.confidence !== "low" })),
   );
+  const [editing, setEditing] = useState<number | null>(null);
   const validUpdates = extraction.updates_to_existing.filter((u) => openActions.some((a) => a.id === u.id));
   const [applyUpdates, setApplyUpdates] = useState<Record<string, boolean>>(
     Object.fromEntries(validUpdates.map((u) => [u.id, true])),
@@ -67,136 +70,190 @@ export function ReviewPanel({ extraction, notes, source, openActions, onCancel, 
   };
 
   const kept = items.filter((i) => i.keep).length;
+  const updatesKept = validUpdates.filter((u) => applyUpdates[u.id]).length;
 
   return (
-    <section className="panel">
-      <div className="panel-head">
+    <section className="page">
+      <header className="page-head sticky">
         <div>
-          <h1>Review before saving</h1>
-          <p className="muted">Edit anything Claude got wrong. Unticked items are not saved. Low-confidence items start unticked.</p>
+          <p className="eyebrow">Review</p>
+          <h1>Check what Claude found</h1>
         </div>
         <div className="row">
-          <button className="btn ghost" onClick={onCancel}>
-            Back to notes
+          <button className="btn quiet" onClick={onCancel}>
+            Back
           </button>
           <button className="btn primary" onClick={save}>
-            Save meeting & {kept} action{kept === 1 ? "" : "s"}
+            Save {kept} action{kept === 1 ? "" : "s"}
+            {updatesKept ? ` + ${updatesKept} update${updatesKept === 1 ? "" : "s"}` : ""}
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="grid-2">
-        <label className="field">
-          <span>Title</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>Date</span>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+      <div className="meeting-fields">
+        <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Meeting title" />
+        <input type="date" className="date-input" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Meeting date" />
       </div>
-      <label className="field">
-        <span>Summary</span>
-        <textarea rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} />
-      </label>
+      <textarea
+        className="summary-input"
+        rows={3}
+        value={summary}
+        onChange={(e) => setSummary(e.target.value)}
+        aria-label="Summary"
+      />
 
-      <h2>Action items ({items.length})</h2>
-      {items.length === 0 && <p className="muted">No action items found.</p>}
-      <div className="review-list">
-        {items.map((a, i) => (
-          <div key={i} className={a.keep ? "review-item" : "review-item off"}>
-            <input type="checkbox" checked={a.keep} onChange={(e) => patch(i, { keep: e.target.checked })} aria-label="Keep" />
-            <div className="grow">
-              <input className="task-input" value={a.task} onChange={(e) => patch(i, { task: e.target.value })} />
-              <div className="row wrap">
+      <section className="block">
+        <h2>
+          Action items <span className="muted">{items.length}</span>
+        </h2>
+        <p className="hint-line">Untick anything that isn't a real commitment. Click an item to edit it.</p>
+        {items.length === 0 && <p className="muted">No action items found.</p>}
+        <ul className="task-list">
+          {items.map((a, i) => (
+            <li key={i} className={`task ${a.keep ? "" : "is-skipped"} ${editing === i ? "is-open" : ""}`}>
+              <div className="task-main">
                 <input
-                  className="owner"
-                  placeholder="Owner"
-                  value={a.owner ?? ""}
-                  onChange={(e) => patch(i, { owner: e.target.value })}
+                  type="checkbox"
+                  className="check"
+                  checked={a.keep}
+                  onChange={(e) => patch(i, { keep: e.target.checked })}
+                  aria-label="Keep this action"
                 />
-                <input type="date" value={a.due_date ?? ""} onChange={(e) => patch(i, { due_date: e.target.value || null })} />
-                <select value={a.priority} onChange={(e) => patch(i, { priority: e.target.value as Priority })}>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </select>
-                {a.confidence !== "high" && <span className={`tag conf-${a.confidence}`}>{a.confidence} confidence</span>}
+                <button className="task-body" onClick={() => setEditing(editing === i ? null : i)} aria-expanded={editing === i}>
+                  <span className="task-title">{a.task}</span>
+                  <span className="task-meta">
+                    <span>{a.owner || "Unassigned"}</span>
+                    {a.due_date ? (
+                      <>
+                        <span>{formatDate(a.due_date)}</span>
+                        <span>{dueLabel(a.due_date)}</span>
+                      </>
+                    ) : (
+                      <span>No due date</span>
+                    )}
+                    {a.priority === "high" && <span className="tag tag-danger">High priority</span>}
+                    {a.confidence !== "high" && (
+                      <span className="tag tag-warn">{a.confidence === "low" ? "Unsure" : "Implied"}</span>
+                    )}
+                  </span>
+                </button>
+                <span className="chevron" aria-hidden>
+                  {editing === i ? "▴" : "▾"}
+                </span>
               </div>
-              {a.source_quote && <blockquote>“{a.source_quote}”</blockquote>}
-            </div>
-          </div>
-        ))}
-      </div>
+              {editing === i && (
+                <div className="task-edit">
+                  <label className="field">
+                    <span>Task</span>
+                    <textarea rows={2} value={a.task} onChange={(e) => patch(i, { task: e.target.value })} />
+                  </label>
+                  <div className="field-row">
+                    <label className="field">
+                      <span>Owner</span>
+                      <input value={a.owner ?? ""} placeholder="Unassigned" onChange={(e) => patch(i, { owner: e.target.value })} />
+                    </label>
+                    <label className="field">
+                      <span>Due</span>
+                      <input type="date" value={a.due_date ?? ""} onChange={(e) => patch(i, { due_date: e.target.value || null })} />
+                    </label>
+                    <label className="field">
+                      <span>Priority</span>
+                      <select value={a.priority} onChange={(e) => patch(i, { priority: e.target.value as Priority })}>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                      </select>
+                    </label>
+                  </div>
+                  {a.source_quote && <blockquote>From the notes: “{a.source_quote}”</blockquote>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {validUpdates.length > 0 && (
-        <>
-          <h2>Updates to existing actions</h2>
-          <div className="review-list">
+        <section className="block">
+          <h2>
+            Updates to existing actions <span className="muted">{validUpdates.length}</span>
+          </h2>
+          <ul className="task-list">
             {validUpdates.map((u) => {
               const a = openActions.find((x) => x.id === u.id)!;
               return (
-                <label key={u.id} className="review-item">
-                  <input
-                    type="checkbox"
-                    checked={!!applyUpdates[u.id]}
-                    onChange={(e) => setApplyUpdates((s) => ({ ...s, [u.id]: e.target.checked }))}
-                  />
-                  <div className="grow">
-                    <div>
-                      <strong>{a.task}</strong> <span className="muted">({a.owner ?? "unassigned"})</span>
-                    </div>
-                    <div>
-                      <span className={`status s-${a.status}`}>{a.status.replace("_", " ")}</span> →{" "}
-                      <span className={`status s-${u.new_status}`}>{u.new_status.replace("_", " ")}</span>
-                    </div>
-                    <blockquote>“{u.evidence}”</blockquote>
-                  </div>
-                </label>
+                <li key={u.id} className={`task ${applyUpdates[u.id] ? "" : "is-skipped"}`}>
+                  <label className="task-main">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      checked={!!applyUpdates[u.id]}
+                      onChange={(e) => setApplyUpdates((s) => ({ ...s, [u.id]: e.target.checked }))}
+                    />
+                    <span className="task-body static">
+                      <span className="task-title">{a.task}</span>
+                      <span className="task-meta">
+                        <span>{a.owner ?? "Unassigned"}</span>
+                        <span>
+                          Mark as <strong>{STATUS_WORD[u.new_status]}</strong>
+                        </span>
+                      </span>
+                      <span className="quote">“{u.evidence}”</span>
+                    </span>
+                  </label>
+                </li>
               );
             })}
-          </div>
-        </>
+          </ul>
+        </section>
       )}
 
-      <div className="grid-2">
-        <div>
-          <h2>Decisions ({extraction.decisions.length})</h2>
-          <ul className="plain">
+      <div className="two-col">
+        <section className="block">
+          <h2>
+            Decisions <span className="muted">{extraction.decisions.length}</span>
+          </h2>
+          {extraction.decisions.length === 0 && <p className="muted">None recorded.</p>}
+          <ul className="simple-list">
             {extraction.decisions.map((d, i) => (
               <li key={i}>
-                <strong>{d.text}</strong>
-                {d.context && <div className="muted small">{d.context}</div>}
+                {d.text}
+                {d.context && <span className="sub">{d.context}</span>}
               </li>
             ))}
           </ul>
-        </div>
-        <div>
-          <h2>Risks, issues & dependencies ({extraction.risks.length})</h2>
-          <ul className="plain">
+        </section>
+        <section className="block">
+          <h2>
+            Risks & issues <span className="muted">{extraction.risks.length}</span>
+          </h2>
+          {extraction.risks.length === 0 && <p className="muted">None recorded.</p>}
+          <ul className="simple-list">
             {extraction.risks.map((r, i) => (
               <li key={i}>
-                <span className={`tag sev-${r.severity}`}>
-                  {r.type} · {r.severity}
-                </span>{" "}
+                <span className={`dot sev-${r.severity}`} title={`${r.severity} severity`} />
                 {r.description}
-                {r.mitigation && <div className="muted small">Mitigation: {r.mitigation}</div>}
+                {r.mitigation && <span className="sub">Mitigation: {r.mitigation}</span>}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       </div>
+
       {extraction.open_questions.length > 0 && (
-        <>
-          <h2>Open questions</h2>
-          <ul className="plain">
+        <section className="block">
+          <h2>
+            Open questions <span className="muted">{extraction.open_questions.length}</span>
+          </h2>
+          <ul className="simple-list">
             {extraction.open_questions.map((q, i) => (
               <li key={i}>
-                {q.question} {q.owner && <span className="muted">— {q.owner}</span>}
+                {q.question}
+                {q.owner && <span className="sub">{q.owner}</span>}
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
     </section>
   );
